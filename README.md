@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.1.2 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.1.3 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
@@ -35,7 +35,7 @@ of retail Store distribution — this is a Developer Mode homebrew package.
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.2.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.3.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -96,8 +96,9 @@ lights: up to eight lights near each surface come from the engine's light tree, 
 the side of a brick that faces it and the relief changes as lights move. Unreal's lightmap stays
 the diffuse term, so shadows and overall brightness are unchanged; only the direction the relief
 bends to comes from those lights. Most of Unreal's lighting is baked into the lightmap, so a
-surface with no light actor near it is lit from a fixed direction in texture space: the relief
-reads as surface detail, not as a highlight that follows the camera.
+surface with no light actor near it is left exactly as vanilla, with no invented light painted
+over it. The `Relief intensity` slider scales the whole effect - shading strength and parallax
+depth - so at 0% a wall is indistinguishable from the original game.
 
 Actor meshes get the same per-pixel lighting: the smooth normals are interpolated and the same
 ambient, scale glow and light list the vertex light used are evaluated per pixel, so characters

@@ -165,7 +165,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			{
 				// The pack's maps are gentle (red and green sit close to 128), so the slope is
 				// doubled before the frame is rebuilt, otherwise the relief barely reads.
-				float2 xy = clamp((texBump.Sample(samplerTexBump, uv).rg * 2.0 - 1.0) * 2.0, -1.0, 1.0);
+				float2 xy = clamp((texBump.Sample(samplerTexBump, uv).rg * 2.0 - 1.0) * 1.5, -1.0, 1.0);
 				return float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
 			}
 
@@ -264,15 +264,17 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 						}
 						else
 						{
-							// Nothing reaches this surface. A direction built from the eye vector is
-							// view dependent and reads as a highlight sliding over the wall, so use a
-							// fixed light in texture space instead.
-							float3 tangentLight = normalize(float3(0.4, -0.6, 0.7));
-							shade = dot(packTangentNormal(uv), tangentLight) / tangentLight.z;
+							// Nothing reaches this surface. Unreal's lighting is mostly baked into the
+							// lightmap, so inventing a light here just paints false shading over a
+							// vanilla-looking wall; leave it as the lightmap has it.
+							shade = 1.0;
 						}
 					}
 
-					output.outColor.rgb *= lerp(1.0, clamp(shade, 0.75, 1.3), 0.8);
+					// The slider is the strength of the whole effect: at 0% the surface is exactly as
+					// vanilla, and only real lights bend the relief above that.
+					float reliefStrength = saturate(PackParams.y) * 0.8;
+					output.outColor.rgb *= lerp(1.0, clamp(shade, 0.85, 1.25), reliefStrength);
 				}
 
 				if ((input.flags & 512) != 0)
