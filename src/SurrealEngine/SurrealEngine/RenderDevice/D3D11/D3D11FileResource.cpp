@@ -175,32 +175,20 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 				if (hasHeight)
 				{
-					// Stepped occlusion march along the view ray in tangent space. A single offset
-					// of a couple of percent of the texture was invisible and had no depth order,
-					// this walks into the surface until the ray passes under the height field.
+					// The height maps only cover part of 0..1 (about 0.2 to 0.75 in the packs), and
+					// they cluster around the middle. Stretching that range and centring the result
+					// on the mean is what keeps flat areas where they are: a stepped march over the
+					// narrow range quantised almost every pixel to the same shift, which looked like
+					// the whole texture sliding outwards instead of relief.
 					float3 eyeTangent = float3(dot(toEye, tangent), dot(toEye, bitangent), dot(toEye, viewNormal));
-					float2 marchDir = (eyeTangent.xy / max(eyeTangent.z, 0.3)) * 0.08;
-					marchDir *= saturate(1.0 - input.pos.w / 2500.0);	// fade out at range, it only shimmers there
-					float marchLength = length(marchDir);
-					if (marchLength > 0.08)
-						marchDir *= 0.08 / marchLength;
+					float2 depthDir = (eyeTangent.xy / max(eyeTangent.z, 0.3)) * 0.05;
+					depthDir *= saturate(1.0 - input.pos.w / 2500.0);	// fade out at range, it only shimmers there
+					float depthLength = length(depthDir);
+					if (depthLength > 0.05)
+						depthDir *= 0.05 / depthLength;
 
-					const int numSteps = 6;
-					float2 curUV = uv;
-					for (int i = 1; i <= numSteps; i++)
-					{
-						// The ray starts at the surface (height 1) and descends to 0; stop as soon
-						// as the sampled height is above the ray, which is where it hits geometry.
-						float rayHeight = 1.0 - (float)i / (float)numSteps;
-						float2 sampleUV = uv + marchDir * ((float)i / (float)numSteps);
-						if (texHeight.Sample(samplerTexHeight, sampleUV).r >= rayHeight)
-						{
-							curUV = sampleUV;
-							break;
-						}
-						curUV = sampleUV;
-					}
-					uv = curUV;
+					float height = saturate((texHeight.Sample(samplerTexHeight, uv).r - 0.2) * 1.7) - 0.5;
+					uv += depthDir * (height * 2.0);
 				}
 
 				output.outColor = darkClamp(textureTex(uv)) * input.color;

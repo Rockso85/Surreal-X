@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.0.8 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.0.9 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
@@ -36,7 +36,7 @@ renderer still uses the game's baked lighting, so they do not change the picture
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.0.8.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.0.9.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -88,9 +88,9 @@ mod page describes. Base textures support DXT1/DXT3/DXT5, BC5, BC7 and uncompres
 DDS, with their mip chains; the override is resolved once per texture and logged as
 `Texture pack: <Package>.<Group>.<Name> <- <format> <w>x<h>, N mip(s)`.
 
-Both maps are now used on level geometry. The height map drives a stepped parallax occlusion
-march: six samples along the view ray, up to 8% of the texture at grazing angles, faded out
-with distance. The normal map is shaded per pixel from the level's own lights: up to eight
+Both maps are now used on level geometry. The height map shifts the texture along the view
+ray, centred on its mean so flat areas stay put: up to 5% of the texture at grazing angles,
+faded out with distance. The normal map is shaded per pixel from the level's own lights: up to eight
 lights near each surface come from the engine's light tree, so a torch lights the side of a
 brick that faces it and the relief changes as lights move. Unreal's lightmap stays the diffuse
 term, so shadows and overall brightness are unchanged; only the direction the relief bends to

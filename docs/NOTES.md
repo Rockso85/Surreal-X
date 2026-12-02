@@ -36,10 +36,13 @@ polygons have no tangents and the engine keeps no per-pixel normal, and the deri
 stable inside a polygon. The normal is flipped to face the camera because winding differs between
 polygons, then the frame is re-orthonormalised with `cross`.
 
-- Height: a six step occlusion march along the view ray in tangent space, up to 0.08 UV and faded
-  out past 2500 view units. The first version moved a single sample by at most 0.02 UV, which
-  was invisible, and the pack's height maps only span about 0.2 to 0.75 of the range, so the
-  march is what gives the relief a depth order at all. It needs no lighting.
+- Height: the sampled height, stretched from the pack's 0.2..0.75 range to 0..1 and centred on
+  its mean, displaces the texture along the view ray in tangent space, up to 0.05 UV and faded
+  out past 2500 view units. Two earlier versions were tried and rejected: a single offset of at
+  most 0.02 UV was invisible, and a six step occlusion march quantised almost every pixel to the
+  same step (the data clusters near 0.5), so the texture appeared to slide outwards rather than
+  gain relief. Centring on the mean is what keeps flat areas in place. There is no self
+  occlusion, so a brick face does not cast onto the mortar behind it. It needs no lighting.
 - Normal: the map is unswizzled from BC1 RGB with the slope doubled (the pack's maps are gentle:
   red and green sit within a few levels of 128), Z reconstructed, transformed into view space,
   and compared against a light direction built from the eye vector plus a screen space offset
