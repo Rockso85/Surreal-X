@@ -161,12 +161,17 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				return saturate((texHeight.Sample(samplerTexHeight, uv).r - 0.2) * 1.7);
 			}
 
-			float3 packNormal(float2 uv, float3 tangent, float3 bitangent, float3 normal)
+			float3 packTangentNormal(float2 uv)
 			{
 				// The pack's maps are gentle (red and green sit close to 128), so the slope is
 				// doubled before the frame is rebuilt, otherwise the relief barely reads.
 				float2 xy = clamp((texBump.Sample(samplerTexBump, uv).rg * 2.0 - 1.0) * 2.0, -1.0, 1.0);
-				float3 tangentNormal = float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
+				return float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
+			}
+
+			float3 packNormal(float2 uv, float3 tangent, float3 bitangent, float3 normal)
+			{
+				float3 tangentNormal = packTangentNormal(uv);
 				return normalize(tangent * tangentNormal.x + bitangent * tangentNormal.y + normal * tangentNormal.z);
 			}
 
@@ -188,23 +193,21 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 				if (hasHeight)
 				{
-					// Occlusion march along the view ray in tangent space. The ray starts at the
-					// surface (height 1) and walks down to the base while the UV follows the view
-					// direction; the first step where the height field rises above the ray is the
-					// visible texel. The hit depth is centred on the mean height, so flat areas
-					// stay put instead of the whole texture sliding outwards.
+					// Ordinary parallax occlusion: the ray enters at the surface (depth 0) and
+					// walks down to the base while the UV follows the view direction, so the
+					// visible texel is at the depth where the height field crosses the ray.
+					// Only the recessed texels move; a raised brick stays where it is, which is
+					// what reads as depth. The depth stays at a few percent of the texture: a
+					// larger offset warps the whole diffuse instead of adding relief.
 					float3 eyeTangent = float3(dot(toEye, tangent), dot(toEye, bitangent), dot(toEye, viewNormal));
 					float reliefScale = PackParams.z;
-					float2 depthDir = (eyeTangent.xy / max(eyeTangent.z, 0.3)) * reliefScale;
-					depthDir *= saturate(1.0 - input.pos.w / 2500.0);	// fade out at range, it only shimmers there
-					float depthLength = length(depthDir);
-					if (depthLength > reliefScale)
-						depthDir *= reliefScale / depthLength;
+					float2 depthDir = (eyeTangent.xy / max(eyeTangent.z, 0.5)) * reliefScale;
+					depthDir *= saturate(1.0 - input.pos.w / 1200.0);
 
-					const int numSteps = 8;
+					const int numSteps = 6;
 					float stepSize = 1.0 / (float)numSteps;
 					float prevDiff = packHeight(uv) - 1.0;
-					float hitDepth = 0.5;
+					float hitDepth = 1.0;
 					for (int i = 1; i <= numSteps; i++)
 					{
 						float rayDepth = i * stepSize;
@@ -219,23 +222,17 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 						}
 						prevDiff = diff;
 					}
-					uv += depthDir * (0.5 - hitDepth);
+					uv += depthDir * hitDepth;
 				}
 
-				output.outColor = darkClamp(textureTex(uv)) * input.color;
-				output.outColor.rgb *= actorXBlending;
+				float4 baseColor = darkClamp(textureTex(uv));
+				output.outColor = float4(baseColor.rgb * input.color.rgb * actorXBlending, baseColor.a);
 
 				if (hasBump)
 				{
 					float3 bumpNormal = packNormal(uv, tangent, bitangent, viewNormal);
-					float shade;
-					if (PackParams.w < 0.5)
-					{
-						// Per-pixel lighting off: the camera anchored light from earlier builds.
-						float3 fixedDir = normalize(toEye + float3(-0.45, 0.55, 0.0));
-						shade = saturate(dot(bumpNormal, fixedDir)) / max(dot(viewNormal, fixedDir), 0.35);
-					}
-					else
+					float shade = 1.0;
+					if (PackParams.w >= 0.5)
 					{
 						// Shade the relief from the level's own lights, so a torch lights the side of
 						// a brick that faces it. The baked lightmap stays the diffuse term and only
@@ -265,21 +262,22 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 						}
 						else
 						{
-							// Nothing reaches this surface, so keep a camera anchored light: a pack
-							// still reads in corners that no light touches.
-							float3 fallbackDir = normalize(toEye + float3(-0.45, 0.55, 0.0));
-							shade = saturate(dot(bumpNormal, fallbackDir)) / max(dot(viewNormal, fallbackDir), 0.35);
+							// Nothing reaches this surface, and sunlit levels are mostly baked into the
+							// lightmap, so use a fixed light in texture space. It is not tied to the
+							// camera, so the relief reads as surface detail rather than a highlight.
+							float3 tangentLight = normalize(float3(0.4, -0.6, 0.7));
+							shade = dot(packTangentNormal(uv), tangentLight) / tangentLight.z;
 						}
 					}
 
-					output.outColor.rgb *= lerp(1.0, clamp(shade, 0.55, 1.7), 0.85);
+					output.outColor.rgb *= lerp(1.0, clamp(shade, 0.75, 1.3), 0.8);
 				}
 
 				if ((input.flags & 512) != 0)
 				{
-					// Actor meshes: per-pixel version of VertexLight::GetVertexLight. The CPU passed the
-					// actor's ambient colour, scale glow and lights for this draw, so this is the same
-					// formula with an interpolated normal instead of per-vertex lighting.
+					// Actor meshes: per-pixel version of VertexLight::GetVertexLight, blended with the
+					// CPU vertex light so the overall brightness stays where it was and only the
+					// shading becomes smooth.
 					float3 actorNormal = normalize(input.viewNormal);
 					float3 dynamicLight = float3(0.0, 0.0, 0.0);
 					int actorLights = (int)PackParams.x;
@@ -298,7 +296,8 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					}
 
 					float3 lit = saturate((PackAmbient.rgb + dynamicLight * PackAmbient.a) * 3.0);
-					output.outColor.rgb *= lit;
+					float3 effective = lerp(input.color.rgb, lit, 0.65);
+					output.outColor.rgb = baseColor.rgb * effective * actorXBlending;
 				}
 
 				if ((input.flags & 2) != 0) // Macro texture

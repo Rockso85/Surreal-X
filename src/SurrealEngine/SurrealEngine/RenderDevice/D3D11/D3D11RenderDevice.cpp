@@ -2044,7 +2044,7 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 	info.packlights = {};
 	int lightCount = Surface.NumLights < SurfaceInfo::MaxSurfaceLights ? Surface.NumLights : SurfaceInfo::MaxSurfaceLights;
 	// z carries the relief slider (0..1 mapped to a UV range), w the per-pixel switch.
-	info.packlights.Params = vec4((float)lightCount, 0.0f, 0.02f + 0.10f * PackRelief, PackPerPixel ? 1.0f : 0.0f);
+	info.packlights.Params = vec4((float)lightCount, 0.0f, 0.004f + 0.028f * PackRelief, PackPerPixel ? 1.0f : 0.0f);
 	for (int i = 0; i < lightCount; i++)
 	{
 		vec4 viewPos = SceneConstants.ObjectToView * vec4(Surface.LightLocations[i], 1.0f);
@@ -2208,7 +2208,7 @@ void D3D11RenderDevice::SetPackLighting(const vec3& ambient, float scaleGlow, co
 		count = 8;
 
 	ActorPackLights = {};
-	ActorPackLights.Params = vec4((float)count, 1.0f, 0.02f + 0.10f * PackRelief, PackPerPixel ? 1.0f : 0.0f);
+	ActorPackLights.Params = vec4((float)count, 1.0f, 0.004f + 0.028f * PackRelief, PackPerPixel ? 1.0f : 0.0f);
 	ActorPackLights.Ambient = vec4(ambient, scaleGlow);
 	for (int i = 0; i < count; i++)
 	{
@@ -2310,11 +2310,9 @@ void D3D11RenderDevice::DrawGouraudPolygon(TextureInfo& Info, const GouraudVerte
 				vertex->Normal.x = P->Normal.x;
 				vertex->Normal.y = P->Normal.y;
 				vertex->Normal.z = P->Normal.z;
-				// With per-pixel lighting the vertex colour carries no light; otherwise it is
-				// the vertex light exactly as before.
-				vertex->Color.r = actorLighting ? 1.0f : P->Light.x;
-				vertex->Color.g = actorLighting ? 1.0f : P->Light.y;
-				vertex->Color.b = actorLighting ? 1.0f : P->Light.z;
+				vertex->Color.r = P->Light.x;
+				vertex->Color.g = P->Light.y;
+				vertex->Color.b = P->Light.z;
 				vertex->Color.a = 1.0f;
 				vertex++;
 			}
