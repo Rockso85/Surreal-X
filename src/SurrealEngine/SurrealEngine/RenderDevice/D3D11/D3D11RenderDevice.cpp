@@ -1988,6 +1988,9 @@ void D3D11RenderDevice::SetHitLocation()
 
 D3D11CachedTexture* D3D11RenderDevice::GetPackTexture(TextureInfo* base, bool bump)
 {
+	if (bump ? !PackNormalMaps : !PackHeightMaps)
+		return nulltex;
+
 	UTexture* tex = base ? base->Texture : nullptr;
 	if (!tex)
 		return nulltex;

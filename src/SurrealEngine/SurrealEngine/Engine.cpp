@@ -199,6 +199,10 @@ void Engine::Run()
 	consoleGamepad.SetStickDeadzone(consoleMenuDeadzone);
 	consoleAutoSwitch = IniBool("SurrealConsole", "AutoSwitch", true);
 	consoleCrosshair = IniBool("SurrealConsole", "Crosshair", true);
+	// Texture pack maps: our own switches, because the pack is applied by this port and not
+	// by the game. Both on by default so a pack looks as intended out of the box.
+	consoleNormalMaps = IniBool("SurrealConsole", "NormalMaps", true);
+	consoleHeightMaps = IniBool("SurrealConsole", "HeightMaps", true);
 	consoleCrosshairStyle = atoi(packages->GetIniValue("user", "SurrealConsole", "CrosshairStyle", "0").c_str());
 	if (consoleCrosshairStyle < 0 || consoleCrosshairStyle > 5)
 		consoleCrosshairStyle = 0;
@@ -225,6 +229,11 @@ void Engine::Run()
 	audiodev->SetInstantSoundVolume((uint8_t)consoleMenuSoundVolume);
 	STAGE("stage: render subsystem");
 	render = std::make_unique<RenderSubsystem>(window->GetRenderDevice());
+	if (RenderDevice* device = window->GetRenderDevice())
+	{
+		device->PackNormalMaps = consoleNormalMaps;
+		device->PackHeightMaps = consoleHeightMaps;
+	}
 
 	if (engine->LaunchInfo.ue1Version > 219 && !client->StartupFullscreen)
 		viewport->bWindowsMouseAvailable() = true;
@@ -2559,9 +2568,11 @@ namespace
 			AutoAim = 7,
 			AutoSwitch = 8,
 			Crosshair = 9,
-			MusicVolume = 10,
-			SoundVolume = 11,
-			Back = 12
+			NormalMaps = 10,
+			HeightMaps = 11,
+			MusicVolume = 12,
+			SoundVolume = 13,
+			Back = 14
 	};
 
 	// Fixed number of writable slots; the load page lists only the ones that exist.
@@ -2642,9 +2653,12 @@ void Engine::BuildConsoleOverlayPage()
 		addItem("Auto aim: " + OnOff(consoleAutoAim), 7);
 		addItem("Auto weapon switch: " + OnOff(consoleAutoSwitch), 8);
 		addItem("Crosshair: " + OnOff(consoleCrosshair), 9);
-		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 10);
-		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 11);
-		addItem("Back", 12);
+		// Texture pack maps. Both only do anything where a pack supplies the map for a texture.
+		addItem("Normal maps: " + OnOff(consoleNormalMaps), 10);
+		addItem("Height maps: " + OnOff(consoleHeightMaps), 11);
+		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 12);
+		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 13);
+		addItem("Back", 14);
 	}
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save)
 	{
@@ -2784,6 +2798,14 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			ApplyCrosshair(step > 0.0f);
 			BuildConsoleOverlayPage();
 			break;
+		case ConsoleOverlaySetting::NormalMaps:
+			ApplyNormalMaps(step > 0.0f);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::HeightMaps:
+			ApplyHeightMaps(step > 0.0f);
+			BuildConsoleOverlayPage();
+			break;
 		case ConsoleOverlaySetting::MusicVolume:
 			ApplyMusicVolume(consoleMenuMusicVolume + (int)(step * 26.0f));
 			BuildConsoleOverlayPage();
@@ -2818,6 +2840,14 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			break;
 		case ConsoleOverlaySetting::Crosshair:
 			ApplyCrosshair(!consoleCrosshair);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::NormalMaps:
+			ApplyNormalMaps(!consoleNormalMaps);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::HeightMaps:
+			ApplyHeightMaps(!consoleHeightMaps);
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::Back:
@@ -3266,6 +3296,25 @@ void Engine::ApplyAutoSwitch(bool enabled)
 			pawn->bNeverSwitchOnPickup() = !enabled;
 	}
 	packages->SetIniValue("user", "SurrealConsole", "AutoSwitch", enabled ? "True" : "False");
+}
+
+
+void Engine::ApplyNormalMaps(bool enabled)
+{
+	consoleNormalMaps = enabled;
+	if (window && window->GetRenderDevice())
+		window->GetRenderDevice()->PackNormalMaps = enabled;
+	packages->SetIniValue("user", "SurrealConsole", "NormalMaps", enabled ? "True" : "False");
+	LogMessage(std::string("Console menu: normal maps ") + (enabled ? "on" : "off"));
+}
+
+void Engine::ApplyHeightMaps(bool enabled)
+{
+	consoleHeightMaps = enabled;
+	if (window && window->GetRenderDevice())
+		window->GetRenderDevice()->PackHeightMaps = enabled;
+	packages->SetIniValue("user", "SurrealConsole", "HeightMaps", enabled ? "True" : "False");
+	LogMessage(std::string("Console menu: height maps ") + (enabled ? "on" : "off"));
 }
 
 void Engine::ApplyCrosshair(bool enabled)

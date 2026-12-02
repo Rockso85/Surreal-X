@@ -167,6 +167,10 @@ public:
 	uint8_t LightMode = 0;
 	bool GammaCorrectScreenshots = true;
 	bool UseDebugLayer = false;
+
+	// External texture pack maps, switched from the console settings page.
+	bool PackNormalMaps = true;
+	bool PackHeightMaps = true;
 };
 
 class RenderDeviceTexture : public CanvasTexture
