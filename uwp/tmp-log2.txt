@@ -1,0 +1,2566 @@
+[SurrealUWP] wWinMain entered
+[SurrealUWP] apartment initialised
+[SurrealUWP] preferred launch size unavailable
+[SurrealUWP] SetWindow bounds=1920x1080 dpi=96 -> 1920x1080
+[SurrealUWP] Load
+[SurrealUWP] Run enter
+[SurrealUWP] entered full screen mode
+[SurrealUWP] probe E:\ attrs=0x00000016 err=183
+[SurrealUWP] probe E:\Unreal attrs=0x00000010 err=183
+[SurrealUWP] starting Surreal Engine
+entry: console main entered
+entry: GameApp constructed
+entry: calling GameApp::main
+gameapp: loading widget resources
+gameapp: widget resources ready
+gameapp: scanning game folder
+gameapp: game folder recognised
+gameapp: constructing engine
+log: Game: Unreal (Version: 226b)
+log: Loaded Engine settings
+log: Loaded key bindings
+log: SHA1Sums of some system files:
+log: Core.u: c350697d480fb2d2a31643f3970873d9fc46c35c
+log: Engine.u: 2877472679afa0da5b7286b41666864a80253ceb
+log: UnrealI.u: 1f41573d8890821c66afb67e18dc85dbde04bf11
+log: UnrealShare.u: 2bd91ab92544dab22d353d3b64e47581090e8c14
+stage: opening window
+pad: no gamepads visible
+log: D3D11Drv: Updating SwapChain size to 1920 x 1080
+log: D3D11Drv: Resizing scene buffers to 1920 x 1080
+stage: audio init
+log: XAudio2: output started at 48000 Hz, 4 x 512 frames
+log: Audio device initialized
+stage: render subsystem
+stage: loading map
+log: InitGame: ?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Unreal.Mutator0
+stage: login player
+log: Level difficulty: 1 (requested )
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+stage: entering game loop
+log: Slow frame: 301 ms
+pad: attached
+log: Console menu: gamepad connected (XInput pad 0)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+log: Console menu: loading save slot 0
+log: Console menu: loaded Save0
+log: Slow frame: 1000 ms
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD8 down (not forwarded)
+kbd: vk 0xD8 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xD4 down (not forwarded)
+kbd: vk 0xD4 up (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xCA down (not forwarded)
+log: pad button: fire down
+kbd: vk 0xCA up (not forwarded)
+log: pad button: fire up
+kbd: vk 0xCA down (not forwarded)
+log: pad button: fire down
+log: Could not find usable location when trying to spawn: GlassFragments
+kbd: vk 0xCA up (not forwarded)
+log: pad button: fire up
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD5 down (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD5 up (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD5 down (not forwarded)
+kbd: vk 0xD5 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD6 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD6 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD6 down (not forwarded)
+kbd: vk 0xD4 down (not forwarded)
+kbd: vk 0xD6 up (not forwarded)
+kbd: vk 0xD4 up (not forwarded)
+kbd: vk 0xD5 down (not forwarded)
+kbd: vk 0xD5 up (not forwarded)
+kbd: vk 0xD4 down (not forwarded)
+kbd: vk 0xD4 up (not forwarded)
+kbd: vk 0xD6 down (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD6 up (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+log: Client travel to nyleve?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=?Difficulty=1leavevr
+log: Client travel: type 2, items requested
+log: Travel: engine kept 3 inventory object(s) for the next map
+log: Loading screen: nyleve
+log: Travel: travel string for Player carries 3 inventory object(s)
+log: Skipping unknown property PreferredSkin
+log: Skipping unknown property PlayerName
+log: Skipping unknown property PreferredSkin
+log: Skipping unknown property PlayerName
+log: Skipping unknown property PreferredSkin
+log: Skipping unknown property PlayerName
+log: Skipping unknown property PreferredSkin
+log: Skipping unknown property PlayerName
+log: InitGame: ?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=?Difficulty=1
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is NyLeve.Mutator1
+log: Map load took 2305 ms (nyleve)
+log: Level difficulty: 1 (requested 1)
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+log: Slow frame: 1000 ms
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+stage: game loop exited
+log: Shutting down...
+log: Saving configurations...
+log: Closing window...
+log: D3D11Drv: exit called
+log: D3D11Drv: D3D11Drv.Device refcount is now 4
+log: Audio device has been shut down
+engine_entry: GameApp::main returned
+[SurrealUWP] engine exited with 0
+[SurrealUWP] wWinMain entered
+[SurrealUWP] apartment initialised
+[SurrealUWP] preferred launch size unavailable
+[SurrealUWP] SetWindow bounds=1920x1080 dpi=96 -> 1920x1080
+[SurrealUWP] Load
+[SurrealUWP] Run enter
+[SurrealUWP] entered full screen mode
+[SurrealUWP] probe E:\ attrs=0x00000016 err=183
+[SurrealUWP] probe E:\Unreal attrs=0x00000010 err=183
+[SurrealUWP] starting Surreal Engine
+entry: console main entered
+entry: GameApp constructed
+entry: calling GameApp::main
+gameapp: loading widget resources
+gameapp: widget resources ready
+gameapp: scanning game folder
+gameapp: game folder recognised
+gameapp: constructing engine
+log: Game: Unreal (Version: 226b)
+log: Loaded Engine settings
+log: Loaded key bindings
+log: SHA1Sums of some system files:
+log: Core.u: c350697d480fb2d2a31643f3970873d9fc46c35c
+log: Engine.u: 2877472679afa0da5b7286b41666864a80253ceb
+log: UnrealI.u: 1f41573d8890821c66afb67e18dc85dbde04bf11
+log: UnrealShare.u: 2bd91ab92544dab22d353d3b64e47581090e8c14
+stage: opening window
+pad: no gamepads visible
+log: D3D11Drv: Updating SwapChain size to 1920 x 1080
+log: D3D11Drv: Resizing scene buffers to 1920 x 1080
+stage: audio init
+log: XAudio2: output started at 48000 Hz, 4 x 512 frames
+log: Audio device initialized
+stage: render subsystem
+stage: loading map
+log: InitGame: ?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Unreal.Mutator0
+stage: login player
+log: Level difficulty: 1 (requested )
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+stage: entering game loop
+log: Texture pack: NaliCast.Floor.oldflor2 has bump map(s)
+log: Texture pack: NaliCast.Wall.wmbrrw has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmbr has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmcs has bump height map(s)
+log: Texture pack: NaliCast.Panel.wood1 has bump height map(s)
+log: Texture pack: NaliCast.Wall.wall1_su has bump height map(s)
+log: Texture pack: GenIn.Deco.Roof has bump height map(s)
+log: Texture pack: NaliCast.Base.wrck has bump height map(s)
+log: Texture pack: NaliCast.Floor.n-floor6 has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasWAL has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasFLOR has bump height map(s)
+log: Slow frame: 464 ms
+pad: attached
+log: Console menu: gamepad connected (XInput pad 0)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+log: Console menu: New Game -> Vortex2 (difficulty 1)
+log: Client travel to Vortex2.unr?difficulty=1?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Client travel: type 0, items not requested
+log: Loading screen: Vortex2
+log: Travel: travel string for Player carries 0 inventory object(s) (items not requested)
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: InitGame: ?difficulty=1?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Vortex2.Mutator1
+log: Map load took 2540 ms (Vortex2)
+log: Level difficulty: 1 (requested 1)
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+log: Slow frame: 1000 ms
+kbd: vk 0xC3 up (not forwarded)
+log: Texture pack: PlayrShp.Wall.Wallwkd has bump height map(s)
+log: Texture pack: PlayrShp.Wall.Panels2 has bump height map(s)
+log: Texture pack: PlayrShp.Floor.Warn has bump height map(s)
+log: Texture pack: PlayrShp.Deco.pblood1 has bump height map(s)
+log: Texture pack: PlayrShp.Wall.Ribbed2 has bump height map(s)
+kbd: vk 0xD8 down (not forwarded)
+kbd: vk 0xD8 up (not forwarded)
+kbd: vk 0xD7 down (not forwarded)
+kbd: vk 0xD7 up (not forwarded)
+kbd: vk 0xD6 down (not forwarded)
+kbd: vk 0xD6 up (not forwarded)
+log: Could not find usable location when trying to spawn: GlassFragments
+log: Could not find usable location when trying to spawn: GlassFragments
+log: Could not find usable location when trying to spawn: GlassFragments
+log: Could not find usable location when trying to spawn: GlassFragments
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xD4 down (not forwarded)
+kbd: vk 0xD4 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xD4 down (not forwarded)
+kbd: vk 0xD4 up (not forwarded)
+log: Texture pack: PlayrShp.Wall.Panels11 has bump height map(s)
+log: Texture pack: PlayrShp.Floor.Flrwka has bump height map(s)
+log: Texture pack: PlayrShp.Deco.blood6 has bump height map(s)
+log: Texture pack: PlayrShp.Ceiling.Hullwk has bump height map(s)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD4 down (not forwarded)
+kbd: vk 0xD4 up (not forwarded)
+kbd: vk 0xD8 down (not forwarded)
+kbd: vk 0xD8 up (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xD8 down (not forwarded)
+kbd: vk 0xD8 up (not forwarded)
+kbd: vk 0xD7 down (not forwarded)
+kbd: vk 0xD7 up (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xD4 down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xD6 down (not forwarded)
+kbd: vk 0xD4 up (not forwarded)
+kbd: vk 0xD6 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD5 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD5 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD5 down (not forwarded)
+kbd: vk 0xD5 up (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xD5 down (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD5 up (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xD5 down (not forwarded)
+kbd: vk 0xD5 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+log: Script error: Accessed None  Script call stack: at Object.SubtractEqual_FloatFloat line 175  at GameInfo.ScoreKill line 1003: SubtractEqual_FloatFloat(Other.PlayerReplicationInfo.Score, intToFloat(1))  at GameInfo.Killed line 991: ScoreKill(Killer, Other)  at ScriptedPawn.TriggerAlarm.AlarmDone line 5319: Level.Game.Killed(this, this, None)  at ScriptedPawn.TriggerAlarm.Touch line 5254: AlarmDone()  at ScriptedPawn.TriggerAlarm line 5503: Touch(OrderObject)  Native call stack:  
+log: Accessed None
+log: at GameInfo.ScoreKill line 1003: SubtractEqual_FloatFloat(Other.PlayerReplicationInfo.Score, intToFloat(1))  at GameInfo.Killed line 991: ScoreKill(Killer, Other)  at ScriptedPawn.TriggerAlarm.AlarmDone line 5319: Level.Game.Killed(this, this, None)  at ScriptedPawn.TriggerAlarm.Touch line 5254: AlarmDone()  at ScriptedPawn.TriggerAlarm line 5503: Touch(OrderObject)
+log: Texture pack: PlayrShp.Wall.PANEL6B has bump height map(s)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD6 down (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD6 up (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+log: Texture pack: PlayrShp.Deco.Panelsbl has bump height map(s)
+kbd: vk 0xDA up (not forwarded)
+log: Texture pack: PlayrShp.Deco.Panelsb has bump height map(s)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD5 down (not forwarded)
+kbd: vk 0xD4 down (not forwarded)
+kbd: vk 0xD5 up (not forwarded)
+kbd: vk 0xD4 up (not forwarded)
+kbd: vk 0xD4 down (not forwarded)
+kbd: vk 0xD4 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: pad button: jump down
+kbd: vk 0xC3 up (not forwarded)
+log: pad button: jump up
+kbd: vk 0xD7 down (not forwarded)
+kbd: vk 0xD7 up (not forwarded)
+kbd: vk 0xD4 down (not forwarded)
+kbd: vk 0xD4 up (not forwarded)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+stage: game loop exited
+log: Shutting down...
+log: Saving configurations...
+log: Closing window...
+log: D3D11Drv: exit called
+log: D3D11Drv: D3D11Drv.Device refcount is now 4
+log: Audio device has been shut down
+engine_entry: GameApp::main returned
+[SurrealUWP] engine exited with 0
+[SurrealUWP] wWinMain entered
+[SurrealUWP] apartment initialised
+[SurrealUWP] preferred launch size unavailable
+[SurrealUWP] SetWindow bounds=1920x1080 dpi=96 -> 1920x1080
+[SurrealUWP] Load
+[SurrealUWP] Run enter
+[SurrealUWP] entered full screen mode
+[SurrealUWP] probe E:\ attrs=0x00000016 err=183
+[SurrealUWP] probe E:\Unreal attrs=0x00000010 err=183
+[SurrealUWP] starting Surreal Engine
+entry: console main entered
+entry: GameApp constructed
+entry: calling GameApp::main
+gameapp: loading widget resources
+gameapp: widget resources ready
+gameapp: scanning game folder
+gameapp: game folder recognised
+gameapp: constructing engine
+log: Game: Unreal (Version: 226b)
+log: Loaded Engine settings
+log: Loaded key bindings
+log: SHA1Sums of some system files:
+log: Core.u: c350697d480fb2d2a31643f3970873d9fc46c35c
+log: Engine.u: 2877472679afa0da5b7286b41666864a80253ceb
+log: UnrealI.u: 1f41573d8890821c66afb67e18dc85dbde04bf11
+log: UnrealShare.u: 2bd91ab92544dab22d353d3b64e47581090e8c14
+stage: opening window
+pad: no gamepads visible
+log: D3D11Drv: Updating SwapChain size to 1920 x 1080
+log: D3D11Drv: Resizing scene buffers to 1920 x 1080
+stage: audio init
+log: XAudio2: output started at 48000 Hz, 4 x 512 frames
+log: Audio device initialized
+stage: render subsystem
+stage: loading map
+log: InitGame: ?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Unreal.Mutator0
+stage: login player
+log: Level difficulty: 1 (requested )
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+stage: entering game loop
+log: Texture pack: NaliCast.Floor.oldflor2 has bump map(s)
+log: Texture pack: NaliCast.Wall.wmbrrw has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmbr has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmcs has bump height map(s)
+log: Texture pack: NaliCast.Panel.wood1 has bump height map(s)
+log: Texture pack: NaliCast.Wall.wall1_su has bump height map(s)
+log: Texture pack: GenIn.Deco.Roof has bump height map(s)
+log: Texture pack: NaliCast.Base.wrck has bump height map(s)
+log: Texture pack: NaliCast.Floor.n-floor6 has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasWAL has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasFLOR has bump height map(s)
+log: Slow frame: 409 ms
+pad: attached
+log: Console menu: gamepad connected (XInput pad 0)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+log: Console menu: New Game -> Vortex2 (difficulty 1)
+log: Client travel to Vortex2.unr?difficulty=1?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Client travel: type 0, items not requested
+log: Loading screen: Vortex2
+log: Travel: travel string for Player carries 0 inventory object(s) (items not requested)
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: InitGame: ?difficulty=1?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Vortex2.Mutator1
+log: Map load took 2171 ms (Vortex2)
+log: Level difficulty: 1 (requested 1)
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+log: Slow frame: 1000 ms
+kbd: vk 0xC3 up (not forwarded)
+log: Texture pack: PlayrShp.Wall.Wallwkd has bump height map(s)
+log: Texture pack: PlayrShp.Wall.Panels2 has bump height map(s)
+log: Texture pack: PlayrShp.Floor.Warn has bump height map(s)
+log: Texture pack: PlayrShp.Deco.pblood1 has bump height map(s)
+log: Texture pack: PlayrShp.Wall.Ribbed2 has bump height map(s)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCE down (not forwarded)
+log: Console menu: normal maps on
+kbd: vk 0xCE up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCE down (not forwarded)
+log: Console menu: normal maps on
+kbd: vk 0xCE up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps on
+kbd: vk 0xC3 up (not forwarded)
+log: Console menu: normal maps off
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+log: Console menu: normal maps on
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+log: Console menu: normal maps off
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: normal maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+stage: game loop exited
+log: Shutting down...
+log: Saving configurations...
+log: Closing window...
+log: D3D11Drv: exit called
+log: D3D11Drv: D3D11Drv.Device refcount is now 4
+log: Audio device has been shut down
+engine_entry: GameApp::main returned
+[SurrealUWP] engine exited with 0
+[SurrealUWP] wWinMain entered
+[SurrealUWP] apartment initialised
+[SurrealUWP] preferred launch size unavailable
+[SurrealUWP] SetWindow bounds=1920x1080 dpi=96 -> 1920x1080
+[SurrealUWP] Load
+[SurrealUWP] Run enter
+[SurrealUWP] entered full screen mode
+[SurrealUWP] probe E:\ attrs=0x00000016 err=183
+[SurrealUWP] probe E:\Unreal attrs=0x00000010 err=183
+[SurrealUWP] starting Surreal Engine
+entry: console main entered
+entry: GameApp constructed
+entry: calling GameApp::main
+gameapp: loading widget resources
+gameapp: widget resources ready
+gameapp: scanning game folder
+gameapp: game folder recognised
+gameapp: constructing engine
+log: Game: Unreal (Version: 226b)
+log: Loaded Engine settings
+log: Loaded key bindings
+log: SHA1Sums of some system files:
+log: Core.u: c350697d480fb2d2a31643f3970873d9fc46c35c
+log: Engine.u: 2877472679afa0da5b7286b41666864a80253ceb
+log: UnrealI.u: 1f41573d8890821c66afb67e18dc85dbde04bf11
+log: UnrealShare.u: 2bd91ab92544dab22d353d3b64e47581090e8c14
+stage: opening window
+pad: no gamepads visible
+log: D3D11Drv: Updating SwapChain size to 1920 x 1080
+log: D3D11Drv: Resizing scene buffers to 1920 x 1080
+stage: audio init
+log: XAudio2: output started at 48000 Hz, 4 x 512 frames
+log: Audio device initialized
+stage: render subsystem
+stage: loading map
+log: InitGame: ?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Unreal.Mutator0
+stage: login player
+log: Level difficulty: 1 (requested )
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+stage: entering game loop
+log: Texture pack: NaliCast.Floor.oldflor2 has bump map(s)
+log: Texture pack: NaliCast.Wall.wmbrrw has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmbr has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmcs has bump height map(s)
+log: Texture pack: NaliCast.Panel.wood1 has bump height map(s)
+log: Texture pack: NaliCast.Wall.wall1_su has bump height map(s)
+log: Texture pack: GenIn.Deco.Roof has bump height map(s)
+log: Texture pack: NaliCast.Base.wrck has bump height map(s)
+log: Texture pack: NaliCast.Floor.n-floor6 has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasWAL has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasFLOR has bump height map(s)
+log: Slow frame: 487 ms
+pad: attached
+log: Console menu: gamepad connected (XInput pad 0)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+log: Console menu: New Game -> Vortex2 (difficulty 1)
+log: Client travel to Vortex2.unr?difficulty=1?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Client travel: type 0, items not requested
+log: Loading screen: Vortex2
+log: Travel: travel string for Player carries 0 inventory object(s) (items not requested)
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: InitGame: ?difficulty=1?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Vortex2.Mutator1
+log: Map load took 1159 ms (Vortex2)
+log: Level difficulty: 1 (requested 1)
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+log: Slow frame: 1000 ms
+kbd: vk 0xC3 up (not forwarded)
+log: Texture pack: PlayrShp.Wall.Panels2 has bump height map(s)
+log: Texture pack: PlayrShp.Wall.Wallwkd has bump height map(s)
+log: Texture pack: PlayrShp.Floor.Warn has bump height map(s)
+log: Texture pack: PlayrShp.Deco.pblood1 has bump height map(s)
+log: Texture pack: PlayrShp.Wall.Ribbed2 has bump height map(s)
+kbd: vk 0xD7 down (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD7 up (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD6 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xD6 up (not forwarded)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay closed
+kbd: vk 0xCF up (not forwarded)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+stage: game loop exited
+log: Shutting down...
+log: Saving configurations...
+log: Closing window...
+log: D3D11Drv: exit called
+log: D3D11Drv: D3D11Drv.Device refcount is now 5
+log: Audio device has been shut down
+engine_entry: GameApp::main returned
+[SurrealUWP] engine exited with 0
+[SurrealUWP] wWinMain entered
+[SurrealUWP] apartment initialised
+[SurrealUWP] preferred launch size unavailable
+[SurrealUWP] SetWindow bounds=1920x1080 dpi=96 -> 1920x1080
+[SurrealUWP] Load
+[SurrealUWP] Run enter
+[SurrealUWP] entered full screen mode
+[SurrealUWP] probe E:\ attrs=0x00000016 err=183
+[SurrealUWP] probe E:\Unreal attrs=0x00000010 err=183
+[SurrealUWP] starting Surreal Engine
+entry: console main entered
+entry: GameApp constructed
+entry: calling GameApp::main
+gameapp: loading widget resources
+gameapp: widget resources ready
+gameapp: scanning game folder
+gameapp: game folder recognised
+gameapp: constructing engine
+log: Game: Unreal (Version: 226b)
+log: Loaded Engine settings
+log: Loaded key bindings
+log: SHA1Sums of some system files:
+log: Core.u: c350697d480fb2d2a31643f3970873d9fc46c35c
+log: Engine.u: 2877472679afa0da5b7286b41666864a80253ceb
+log: UnrealI.u: 1f41573d8890821c66afb67e18dc85dbde04bf11
+log: UnrealShare.u: 2bd91ab92544dab22d353d3b64e47581090e8c14
+stage: opening window
+pad: no gamepads visible
+log: D3D11Drv: Updating SwapChain size to 1920 x 1080
+log: D3D11Drv: Resizing scene buffers to 1920 x 1080
+stage: audio init
+log: XAudio2: output started at 48000 Hz, 4 x 512 frames
+log: Audio device initialized
+stage: render subsystem
+stage: loading map
+log: InitGame: ?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Unreal.Mutator0
+stage: login player
+log: Level difficulty: 1 (requested )
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+stage: entering game loop
+log: Texture pack: NaliCast.Floor.oldflor2 has bump map(s)
+log: Texture pack: NaliCast.Wall.wmbrrw has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmbr has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmcs has bump height map(s)
+log: Texture pack: NaliCast.Panel.wood1 has bump height map(s)
+log: Texture pack: NaliCast.Wall.wall1_su has bump height map(s)
+log: Texture pack: GenIn.Deco.Roof has bump height map(s)
+log: Texture pack: NaliCast.Base.wrck has bump height map(s)
+log: Texture pack: NaliCast.Floor.n-floor6 has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasWAL has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasFLOR has bump height map(s)
+log: Slow frame: 579 ms
+pad: attached
+log: Console menu: gamepad connected (XInput pad 0)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+log: Console menu: New Game -> Vortex2 (difficulty 1)
+log: Client travel to Vortex2.unr?difficulty=1?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Client travel: type 0, items not requested
+log: Loading screen: Vortex2
+log: Travel: travel string for Player carries 0 inventory object(s) (items not requested)
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: InitGame: ?difficulty=1?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Vortex2.Mutator1
+log: Map load took 1151 ms (Vortex2)
+log: Level difficulty: 1 (requested 1)
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+log: Slow frame: 1000 ms
+kbd: vk 0xC3 up (not forwarded)
+log: Texture pack: PlayrShp.Wall.Wallwkd has bump height map(s)
+log: Texture pack: PlayrShp.Wall.Panels2 has bump height map(s)
+log: Texture pack: PlayrShp.Floor.Warn has bump height map(s)
+log: Texture pack: PlayrShp.Deco.pblood1 has bump height map(s)
+log: Texture pack: PlayrShp.Wall.Ribbed2 has bump height map(s)
+kbd: vk 0xD6 down (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD6 up (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD7 down (not forwarded)
+kbd: vk 0xD7 up (not forwarded)
+kbd: vk 0xD6 down (not forwarded)
+kbd: vk 0xD6 up (not forwarded)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCE down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xCE up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+log: Console menu: overlay closed
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+pad: Start pressed
+log: Console menu: overlay opened
+kbd: vk 0xCF down (not forwarded)
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+log: Console menu: overlay closed
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xD6 down (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD6 up (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+log: Could not find usable location when trying to spawn: GlassFragments
+kbd: vk 0xD3 up (not forwarded)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay closed
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+log: Texture pack: PlayrShp.Ceiling.Hullwk has bump height map(s)
+kbd: vk 0xDA up (not forwarded)
+log: Texture pack: PlayrShp.Deco.Panelsbl has bump height map(s)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD5 down (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD5 up (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD5 down (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD5 up (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+log: Texture pack: PlayrShp.Wall.Panels11 has bump height map(s)
+log: Texture pack: PlayrShp.Floor.Flrwka has bump height map(s)
+log: Texture pack: PlayrShp.Deco.Panelsb has bump height map(s)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+pad: Start pressed
+log: Console menu: overlay opened
+kbd: vk 0xCF down (not forwarded)
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+stage: game loop exited
+log: Shutting down...
+log: Saving configurations...
+log: Closing window...
+log: D3D11Drv: exit called
+log: D3D11Drv: D3D11Drv.Device refcount is now 5
+log: Audio device has been shut down
+engine_entry: GameApp::main returned
+[SurrealUWP] engine exited with 0
+[SurrealUWP] wWinMain entered
+[SurrealUWP] apartment initialised
+[SurrealUWP] preferred launch size unavailable
+[SurrealUWP] SetWindow bounds=1920x1080 dpi=96 -> 1920x1080
+[SurrealUWP] Load
+[SurrealUWP] Run enter
+[SurrealUWP] entered full screen mode
+[SurrealUWP] probe E:\ attrs=0x00000016 err=183
+[SurrealUWP] probe E:\Unreal attrs=0x00000010 err=183
+[SurrealUWP] starting Surreal Engine
+entry: console main entered
+entry: GameApp constructed
+entry: calling GameApp::main
+gameapp: loading widget resources
+gameapp: widget resources ready
+gameapp: scanning game folder
+gameapp: game folder recognised
+gameapp: constructing engine
+log: Game: Unreal (Version: 226b)
+log: Loaded Engine settings
+log: Loaded key bindings
+log: SHA1Sums of some system files:
+log: Core.u: c350697d480fb2d2a31643f3970873d9fc46c35c
+log: Engine.u: 2877472679afa0da5b7286b41666864a80253ceb
+log: UnrealI.u: 1f41573d8890821c66afb67e18dc85dbde04bf11
+log: UnrealShare.u: 2bd91ab92544dab22d353d3b64e47581090e8c14
+stage: opening window
+pad: no gamepads visible
+log: D3D11Drv: Updating SwapChain size to 1920 x 1080
+log: D3D11Drv: Resizing scene buffers to 1920 x 1080
+stage: audio init
+log: XAudio2: output started at 48000 Hz, 4 x 512 frames
+log: Audio device initialized
+stage: render subsystem
+stage: loading map
+log: InitGame: ?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Unreal.Mutator0
+stage: login player
+log: Level difficulty: 1 (requested )
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+stage: entering game loop
+log: Texture pack: NaliCast.Floor.oldflor2 has bump map(s)
+log: Texture pack: NaliCast.Wall.wmbrrw has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmbr has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmcs has bump height map(s)
+log: Texture pack: NaliCast.Panel.wood1 has bump height map(s)
+log: Texture pack: NaliCast.Wall.wall1_su has bump height map(s)
+log: Texture pack: GenIn.Deco.Roof has bump height map(s)
+log: Texture pack: NaliCast.Base.wrck has bump height map(s)
+log: Texture pack: NaliCast.Floor.n-floor6 has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasWAL has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasFLOR has bump height map(s)
+log: Slow frame: 457 ms
+pad: attached
+log: Console menu: gamepad connected (XInput pad 0)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+log: Console menu: New Game -> Vortex2 (difficulty 1)
+log: Client travel to Vortex2.unr?difficulty=1?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Client travel: type 0, items not requested
+log: Loading screen: Vortex2
+log: Travel: travel string for Player carries 0 inventory object(s) (items not requested)
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: InitGame: ?difficulty=1?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Vortex2.Mutator1
+log: Map load took 2171 ms (Vortex2)
+log: Level difficulty: 1 (requested 1)
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+log: Slow frame: 1000 ms
+kbd: vk 0xC3 up (not forwarded)
+log: Texture pack: PlayrShp.Wall.Panels2 has bump height map(s)
+log: Texture pack: PlayrShp.Floor.Warn has bump height map(s)
+log: Texture pack: PlayrShp.Deco.pblood1 has bump height map(s)
+log: Texture pack: PlayrShp.Wall.Ribbed2 has bump height map(s)
+log: Texture pack: PlayrShp.Wall.Wallwkd has bump height map(s)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+log: Texture pack: PlayrShp.Ceiling.Hullwk has bump height map(s)
+log: Texture pack: PlayrShp.Wall.PANEL6B has bump height map(s)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+kbd: vk 0xC4 up (not forwarded)
+log: Console menu: overlay closed
+kbd: vk 0xC4 down (not forwarded)
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xD8 down (not forwarded)
+kbd: vk 0xD8 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: pad button: jump down
+kbd: vk 0xC3 up (not forwarded)
+log: pad button: jump up
+kbd: vk 0xD7 down (not forwarded)
+kbd: vk 0xD7 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+log: Console menu: overlay closed
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+log: pad button: duck down
+kbd: vk 0xC4 up (not forwarded)
+log: pad button: duck up
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xD4 down (not forwarded)
+kbd: vk 0xD4 up (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+log: Texture pack: PlayrShp.Floor.Flrwka has bump height map(s)
+log: Texture pack: PlayrShp.Wall.Panels11 has bump height map(s)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xD4 down (not forwarded)
+kbd: vk 0xD4 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+log: pad button: duck down
+kbd: vk 0xC4 up (not forwarded)
+log: pad button: duck up
+kbd: vk 0xD8 down (not forwarded)
+kbd: vk 0xD8 up (not forwarded)
+kbd: vk 0xD7 down (not forwarded)
+kbd: vk 0xD7 up (not forwarded)
+kbd: vk 0xD8 down (not forwarded)
+kbd: vk 0xD8 up (not forwarded)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+log: Console menu: overlay closed
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xD7 down (not forwarded)
+kbd: vk 0xD7 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD9 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xD9 up (not forwarded)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+log: Console menu: overlay closed
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+log: Texture pack: PlayrShp.Deco.blood6 has bump height map(s)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+log: Script error: Accessed None  Script call stack: at Object.SubtractEqual_FloatFloat line 175  at GameInfo.ScoreKill line 1003: SubtractEqual_FloatFloat(Other.PlayerReplicationInfo.Score, intToFloat(1))  at GameInfo.Killed line 991: ScoreKill(Killer, Other)  at ScriptedPawn.TriggerAlarm.AlarmDone line 5319: Level.Game.Killed(this, this, None)  at ScriptedPawn.TriggerAlarm.Touch line 5254: AlarmDone()  at ScriptedPawn.TriggerAlarm line 5503: Touch(OrderObject)  Native call stack:  
+log: Accessed None
+log: at GameInfo.ScoreKill line 1003: SubtractEqual_FloatFloat(Other.PlayerReplicationInfo.Score, intToFloat(1))  at GameInfo.Killed line 991: ScoreKill(Killer, Other)  at ScriptedPawn.TriggerAlarm.AlarmDone line 5319: Level.Game.Killed(this, this, None)  at ScriptedPawn.TriggerAlarm.Touch line 5254: AlarmDone()  at ScriptedPawn.TriggerAlarm line 5503: Touch(OrderObject)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+log: Texture pack: PlayrShp.Deco.Panelsbl has bump height map(s)
+kbd: vk 0xDA up (not forwarded)
+log: Texture pack: PlayrShp.Deco.Panelsb has bump height map(s)
+kbd: vk 0xD3 up (not forwarded)
+kbd: vk 0xDA down (not forwarded)
+kbd: vk 0xDA up (not forwarded)
+kbd: vk 0xD3 down (not forwarded)
+kbd: vk 0xD3 up (not forwarded)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC4 down (not forwarded)
+kbd: vk 0xC4 up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+stage: game loop exited
+log: Shutting down...
+log: Saving configurations...
+log: Closing window...
+log: D3D11Drv: exit called
+log: D3D11Drv: D3D11Drv.Device refcount is now 5
+log: Audio device has been shut down
+engine_entry: GameApp::main returned
+[SurrealUWP] engine exited with 0
+[SurrealUWP] wWinMain entered
+[SurrealUWP] apartment initialised
+[SurrealUWP] preferred launch size unavailable
+[SurrealUWP] SetWindow bounds=1920x1080 dpi=96 -> 1920x1080
+[SurrealUWP] Load
+[SurrealUWP] Run enter
+[SurrealUWP] entered full screen mode
+[SurrealUWP] probe E:\ attrs=0x00000016 err=183
+[SurrealUWP] probe E:\Unreal attrs=0x00000010 err=183
+[SurrealUWP] starting Surreal Engine
+entry: console main entered
+entry: GameApp constructed
+entry: calling GameApp::main
+gameapp: loading widget resources
+gameapp: widget resources ready
+gameapp: scanning game folder
+gameapp: game folder recognised
+gameapp: constructing engine
+log: Game: Unreal (Version: 226b)
+log: Loaded Engine settings
+log: Loaded key bindings
+log: SHA1Sums of some system files:
+log: Core.u: c350697d480fb2d2a31643f3970873d9fc46c35c
+log: Engine.u: 2877472679afa0da5b7286b41666864a80253ceb
+log: UnrealI.u: 1f41573d8890821c66afb67e18dc85dbde04bf11
+log: UnrealShare.u: 2bd91ab92544dab22d353d3b64e47581090e8c14
+stage: opening window
+pad: no gamepads visible
+log: D3D11Drv: Updating SwapChain size to 1920 x 1080
+log: D3D11Drv: Resizing scene buffers to 1920 x 1080
+stage: audio init
+log: XAudio2: output started at 48000 Hz, 4 x 512 frames
+log: Audio device initialized
+stage: render subsystem
+stage: loading map
+log: InitGame: ?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Unreal.Mutator0
+stage: login player
+log: Level difficulty: 1 (requested )
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+stage: entering game loop
+log: Texture pack: NaliCast.Floor.oldflor2 has bump map(s)
+log: Texture pack: NaliCast.Wall.wmbrrw has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmbr has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmcs has bump height map(s)
+log: Texture pack: NaliCast.Panel.wood1 has bump height map(s)
+log: Texture pack: NaliCast.Wall.wall1_su has bump height map(s)
+log: Texture pack: GenIn.Deco.Roof has bump height map(s)
+log: Texture pack: NaliCast.Base.wrck has bump height map(s)
+log: Texture pack: NaliCast.Floor.n-floor6 has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasWAL has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasFLOR has bump height map(s)
+log: Slow frame: 756 ms
+pad: attached
+log: Console menu: gamepad connected (XInput pad 0)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: per-pixel lighting off
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCE down (not forwarded)
+log: Console menu: per-pixel lighting on
+kbd: vk 0xCE up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: relief intensity 45%
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: relief intensity 40%
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: relief intensity 35%
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: relief intensity 30%
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: relief intensity 25%
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: relief intensity 20%
+kbd: vk 0xCD up (not forwarded)
+log: Console menu: relief intensity 15%
+kbd: vk 0xCD down (not forwarded)
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: relief intensity 10%
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: relief intensity 5%
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: relief intensity 0%
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: relief intensity 0%
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: relief intensity 0%
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCE down (not forwarded)
+log: Console menu: relief intensity 5%
+log: Console menu: relief intensity 10%
+log: Console menu: relief intensity 15%
+log: Console menu: relief intensity 20%
+log: Console menu: relief intensity 25%
+log: Console menu: relief intensity 30%
+log: Console menu: relief intensity 35%
+log: Console menu: relief intensity 40%
+log: Console menu: relief intensity 45%
+log: Console menu: relief intensity 50%
+log: Console menu: relief intensity 55%
+log: Console menu: relief intensity 60%
+log: Console menu: relief intensity 65%
+log: Console menu: relief intensity 70%
+log: Console menu: relief intensity 75%
+log: Console menu: relief intensity 80%
+log: Console menu: relief intensity 85%
+log: Console menu: relief intensity 90%
+kbd: vk 0xCE up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: relief intensity 85%
+log: Console menu: relief intensity 80%
+log: Console menu: relief intensity 75%
+log: Console menu: relief intensity 70%
+log: Console menu: relief intensity 65%
+log: Console menu: relief intensity 60%
+log: Console menu: relief intensity 55%
+log: Console menu: relief intensity 50%
+log: Console menu: relief intensity 45%
+log: Console menu: relief intensity 40%
+log: Console menu: relief intensity 35%
+log: Console menu: relief intensity 30%
+log: Console menu: relief intensity 25%
+log: Console menu: relief intensity 20%
+log: Console menu: relief intensity 15%
+log: Console menu: relief intensity 10%
+log: Console menu: relief intensity 5%
+log: Console menu: relief intensity 0%
+log: Console menu: relief intensity 0%
+log: Console menu: relief intensity 0%
+log: Console menu: relief intensity 0%
+log: Console menu: relief intensity 0%
+log: Console menu: relief intensity 0%
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xCE down (not forwarded)
+log: Console menu: per-pixel lighting on
+kbd: vk 0xCE up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: per-pixel lighting off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: per-pixel lighting on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: bump and height maps on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: per-pixel lighting off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: per-pixel lighting on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: per-pixel lighting off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: per-pixel lighting on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: per-pixel lighting off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: per-pixel lighting on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: per-pixel lighting off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: per-pixel lighting on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: per-pixel lighting off
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: per-pixel lighting on
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCE down (not forwarded)
+log: Console menu: relief intensity 5%
+log: Console menu: relief intensity 10%
+log: Console menu: relief intensity 15%
+log: Console menu: relief intensity 20%
+log: Console menu: relief intensity 25%
+log: Console menu: relief intensity 30%
+log: Console menu: relief intensity 35%
+log: Console menu: relief intensity 40%
+log: Console menu: relief intensity 45%
+log: Console menu: relief intensity 50%
+log: Console menu: relief intensity 55%
+log: Console menu: relief intensity 60%
+log: Console menu: relief intensity 65%
+log: Console menu: relief intensity 70%
+log: Console menu: relief intensity 75%
+log: Console menu: relief intensity 80%
+log: Console menu: relief intensity 85%
+log: Console menu: relief intensity 90%
+log: Console menu: relief intensity 95%
+log: Console menu: relief intensity 100%
+log: Console menu: relief intensity 100%
+log: Console menu: relief intensity 100%
+log: Console menu: relief intensity 100%
+log: Console menu: relief intensity 100%
+kbd: vk 0xCE up (not forwarded)
+kbd: vk 0xCD down (not forwarded)
+log: Console menu: relief intensity 95%
+log: Console menu: relief intensity 90%
+log: Console menu: relief intensity 85%
+log: Console menu: relief intensity 80%
+log: Console menu: relief intensity 75%
+log: Console menu: relief intensity 70%
+log: Console menu: relief intensity 65%
+log: Console menu: relief intensity 60%
+log: Console menu: relief intensity 55%
+log: Console menu: relief intensity 50%
+log: Console menu: relief intensity 45%
+log: Console menu: relief intensity 40%
+log: Console menu: relief intensity 35%
+log: Console menu: relief intensity 30%
+log: Console menu: relief intensity 25%
+log: Console menu: relief intensity 20%
+log: Console menu: relief intensity 15%
+log: Console menu: relief intensity 10%
+log: Console menu: relief intensity 5%
+log: Console menu: relief intensity 0%
+log: Console menu: relief intensity 0%
+log: Console menu: relief intensity 0%
+log: Console menu: relief intensity 0%
+log: Console menu: relief intensity 0%
+log: Console menu: relief intensity 0%
+log: Console menu: relief intensity 0%
+kbd: vk 0xCD up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xCB down (not forwarded)
+kbd: vk 0xCB up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+stage: game loop exited
+log: Shutting down...
+log: Saving configurations...
+log: Closing window...
+log: D3D11Drv: exit called
+log: D3D11Drv: D3D11Drv.Device refcount is now 5
+log: Audio device has been shut down
+engine_entry: GameApp::main returned
+[SurrealUWP] engine exited with 0
+[SurrealUWP] wWinMain entered
+[SurrealUWP] apartment initialised
+[SurrealUWP] preferred launch size unavailable
+[SurrealUWP] SetWindow bounds=1920x1080 dpi=96 -> 1920x1080
+[SurrealUWP] Load
+[SurrealUWP] Run enter
+[SurrealUWP] entered full screen mode
+[SurrealUWP] probe E:\ attrs=0x00000016 err=183
+[SurrealUWP] probe E:\Unreal attrs=0x00000010 err=183
+[SurrealUWP] starting Surreal Engine
+entry: console main entered
+entry: GameApp constructed
+entry: calling GameApp::main
+gameapp: loading widget resources
+gameapp: widget resources ready
+gameapp: scanning game folder
+gameapp: game folder recognised
+gameapp: constructing engine
+log: Game: Unreal (Version: 226b)
+log: Loaded Engine settings
+log: Loaded key bindings
+log: SHA1Sums of some system files:
+log: Core.u: c350697d480fb2d2a31643f3970873d9fc46c35c
+log: Engine.u: 2877472679afa0da5b7286b41666864a80253ceb
+log: UnrealI.u: 1f41573d8890821c66afb67e18dc85dbde04bf11
+log: UnrealShare.u: 2bd91ab92544dab22d353d3b64e47581090e8c14
+stage: opening window
+pad: no gamepads visible
+log: D3D11Drv: Updating SwapChain size to 1920 x 1080
+log: D3D11Drv: Resizing scene buffers to 1920 x 1080
+stage: audio init
+log: XAudio2: output started at 48000 Hz, 4 x 512 frames
+log: Audio device initialized
+stage: render subsystem
+stage: loading map
+log: InitGame: ?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Unreal.Mutator0
+stage: login player
+log: Level difficulty: 1 (requested )
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+stage: entering game loop
+log: Texture pack: NaliCast.Floor.oldflor2 has bump map(s)
+log: Texture pack: NaliCast.Wall.wmbrrw has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmbr has bump height map(s)
+log: Texture pack: NaliCast.Wall.wmcs has bump height map(s)
+log: Texture pack: NaliCast.Panel.wood1 has bump height map(s)
+log: Texture pack: NaliCast.Wall.wall1_su has bump height map(s)
+log: Texture pack: GenIn.Deco.Roof has bump height map(s)
+log: Texture pack: NaliCast.Base.wrck has bump height map(s)
+log: Texture pack: NaliCast.Floor.n-floor6 has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasWAL has bump height map(s)
+log: Texture pack: NaliCast.Wall.CasFLOR has bump height map(s)
+log: Slow frame: 679 ms
+pad: attached
+log: Console menu: gamepad connected (XInput pad 0)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+kbd: vk 0xC3 up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+log: Console menu: New Game -> Vortex2 (difficulty 1)
+log: Client travel to Vortex2.unr?difficulty=1?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Client travel: type 0, items not requested
+log: Loading screen: Vortex2
+log: Travel: travel string for Player carries 0 inventory object(s) (items not requested)
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: Skipping unknown property PlayerName
+log: Skipping unknown property TeamName
+log: InitGame: ?difficulty=1?Name=Player?Class=UPak.UPakFemaleOne?team=255?skin=Female1Skins.Gina?Face=?Voice=?OverrideClass=
+log: Difficulty 1
+log: Remote Administration with Password 
+log: Base Mutator is Vortex2.Mutator1
+log: Map load took 2396 ms (Vortex2)
+log: Level difficulty: 1 (requested 1)
+log: Team 255
+log: Login: Player
+log: All inventory from Player is accepted
+log: Slow frame: 1000 ms
+kbd: vk 0xC3 up (not forwarded)
+log: Texture pack: PlayrShp.Floor.Flrwka has bump height map(s)
+log: Texture pack: PlayrShp.Wall.Panels2 has bump height map(s)
+log: Texture pack: PlayrShp.Wall.Wallwkd has bump height map(s)
+pad: Start pressed
+kbd: vk 0xCF down (not forwarded)
+log: Console menu: overlay opened
+kbd: vk 0xCF up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xCC down (not forwarded)
+kbd: vk 0xCC up (not forwarded)
+kbd: vk 0xC3 down (not forwarded)
+log: Console menu: overlay closed
+stage: game loop exited
+log: Shutting down...
+log: Saving configurations...
+log: Closing window...
+log: D3D11Drv: exit called
+log: D3D11Drv: D3D11Drv.Device refcount is now 5
+log: Audio device has been shut down
+engine_entry: GameApp::main returned
+[SurrealUWP] engine exited with 0

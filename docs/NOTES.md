@@ -36,13 +36,13 @@ polygons have no tangents and the engine keeps no per-pixel normal, and the deri
 stable inside a polygon. The normal is flipped to face the camera because winding differs between
 polygons, then the frame is re-orthonormalised with `cross`.
 
-- Height: a six step occlusion march along the view ray in tangent space, with the hit depth
+- Height: an eight step occlusion march along the view ray in tangent space, with the hit depth
   refined between the last two samples. Heights are stretched from the pack's 0.2..0.75 range to
   0..1 first; the ray enters at the surface (depth 0) and walks down to the base while the UV
   follows the view direction, and the first step where the height field rises above the ray is
   the visible texel. Only recessed texels move, which is what reads as depth. The depth is a few
-  percent of the texture (0.004..0.032 UV from the `Relief intensity` slider, default 0.5 ->
-  0.018) and fades out past 1200 view units.
+  percent of the texture (0.004..0.036 UV from the `Relief intensity` slider, default 0.5 ->
+  0.02) and fades out past 2500 view units.
 
   Three earlier versions were rejected. A single offset of at most 0.02 UV was invisible. A six
   step march without refinement quantised almost every pixel to the same step (the data clusters
@@ -50,6 +50,12 @@ polygons, then the frame is re-orthonormalised with `cross`.
   1.1.0) moved mortar and bricks in opposite directions by half the depth, which warps the whole
   diffuse instead of adding relief: it reads as the texture being pushed out or shrunk, and gets
   worse with the slider. Keeping the base plane at the mortar is the fix.
+
+  1.1.1 rewrote the whole lighting block around a structure that turned the world black on
+  hardware while the HUD still drew, so it was rolled back to the 1.1.0 shader and only these
+  two changes were re-applied. The device also logs `D3D11Drv: draws N surfaces, N gouraud,
+  N stencil, N queued batches` every 240 batches; if a frame ever comes back black, that line
+  says whether geometry was submitted at all.
 - Normal: the map is unswizzled from BC1 RGB with the slope doubled (the pack's maps are gentle:
   red and green sit within a few levels of 128), Z reconstructed and transformed into view space.
   With per-pixel lighting on it is shaded against the level's lights (below). With no light in
