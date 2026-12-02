@@ -85,6 +85,11 @@ std::unique_ptr<OpenFolderDialog> DisplayBackend::CreateOpenFolderDialog(Display
 std::unique_ptr<DisplayBackend> DisplayBackend::TryCreateBackend()
 {
 	std::unique_ptr<DisplayBackend> backend;
+#if defined(SURREAL_CONSOLE)
+	// A packaged AppContainer app cannot create top-level windows; the shell owns
+	// the CoreWindow this engine draws into.
+	backend = TryCreateUwp();
+#endif
 	// Check if there is an environment variable specified for the desired backend
 	const char* backendSelectionEnv = std::getenv("SURREALWIDGETS_DISPLAY_BACKEND");
 	if (backendSelectionEnv)
@@ -125,7 +130,7 @@ std::unique_ptr<DisplayBackend> DisplayBackend::TryCreateBackend()
 	return backend;
 }
 
-#ifdef WIN32
+#if defined(WIN32) && !defined(SURREAL_CONSOLE)
 
 #include "win32/win32_display_backend.h"
 

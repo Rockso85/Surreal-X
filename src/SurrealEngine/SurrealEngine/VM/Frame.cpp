@@ -505,8 +505,15 @@ ExpressionEvalResult Frame::Run()
 		Break();
 	}
 
-	const int maxInstructions = 500'000;
+	// 500k measured as a 780 ms stall on the console, so the budget is lower while the alt fire
+	// loop is still being found: a yield costs at most a few frames instead of most of a second.
+	const int maxInstructions = 100'000;
 	int instructionsRetired = 0;
+	// Ring of the last executed statements. A budget hit otherwise only names the state, and a
+	// spin inside it has to be found from the statements it keeps revisiting.
+	size_t recentStatements[16] = {};
+	UStruct* recentFuncs[16] = {};
+	int recentCount = 0;
 	while (true)
 	{
 		if (StatementIndex >= Func->Code->Statements.size())
@@ -516,12 +523,51 @@ ExpressionEvalResult Frame::Run()
 		size_t curStatementIndex = StatementIndex;
 		StatementIndex++;
 
+		recentStatements[(size_t)recentCount % 16] = curStatementIndex;
+		recentFuncs[(size_t)recentCount % 16] = Func;
+		recentCount++;
 		StepExpression = Func->Code->Statements[curStatementIndex];
+
+		if (Object->StateFrame.get() == this && StateChangesThisTick > 32)
+		{
+			// The state code keeps re-entering states inside one tick. Yield so the actor's timers
+			// (the Dispersion Pistol's ammo regeneration, for one) still get to run, instead of the
+			// tick being spent in the cycle.
+			static int stateChangeLimitLogs = 0;
+			if (!StateChangeLimitLogged)
+			{
+				StateChangeLimitLogged = true;
+				if (stateChangeLimitLogs++ < 20)
+					LogMessage("Too many state changes in a single tick in " + Object->Name.ToString() + "." + Func->Name.ToString() + " - yielding");
+			}
+			return {};
+		}
 
 		if (instructionsRetired >= maxInstructions)
 		{
-			LogMessage("Too many VM instructions executed in a single tick");
-			Break();
+			// This used to call Break() without leaving the loop. Break() only flags the frame
+			// for the debugger, so a script that spent its budget spun here forever: the log
+			// filled with this line hundreds of thousands of times and the frame never ended.
+			// Returning yields for this tick; StatementIndex is left where the budget ran out,
+			// so the state resumes there on the next tick instead of freezing the game.
+			std::string recent;
+			const int total = std::min(recentCount, 8);
+			for (int i = 0; i < total; i++)
+			{
+				const size_t slot = (size_t)((recentCount - total + i) % 16);
+				UStruct* func = recentFuncs[slot];
+				const size_t index = recentStatements[slot];
+				recent += "\n    ";
+				if (func && index < func->Code->Statements.size())
+					recent += func->Name.ToString() + "#" + std::to_string(index) + ": " + GetDisassembly(func->Code->Statements[index]);
+				else
+					recent += std::to_string(index);
+			}
+			LogMessage("Too many VM instructions executed in a single tick in " + Object->Name.ToString() + "." + Func->Name.ToString() +
+				" at statement " + std::to_string(StatementIndex) + "/" + std::to_string(Func->Code->Statements.size()) +
+				" after " + std::to_string(instructionsRetired) + ", last statements:" + recent);
+			LogMessage(Frame::GetCallstack());
+			return {};
 		}
 		else if ((RunState == FrameRunState::StepOver || RunState == FrameRunState::StepInto) && StepFrame == this)
 		{

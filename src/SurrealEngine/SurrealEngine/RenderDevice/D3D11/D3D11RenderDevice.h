@@ -58,6 +58,12 @@ class D3D11RenderDevice : public RenderDevice
 {
 public:
 	D3D11RenderDevice(Widget* viewport);
+
+	// UWP: the shell owns the window, so there is no HWND to hand DXGI. When a
+	// CoreWindow is registered here the device creates its swap chain with
+	// CreateSwapChainForCoreWindow instead of CreateSwapChainForHwnd, and skips
+	// MakeWindowAssociation (an HWND-only API). Pass nullptr to go back to Win32.
+	static void SetUwpCoreWindow(IUnknown* coreWindow);
 	~D3D11RenderDevice();
 
 	// To do: port this

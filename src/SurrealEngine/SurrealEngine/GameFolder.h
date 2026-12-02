@@ -33,6 +33,10 @@ public:
 	static void UpdateList();
 	static GameLaunchInfo GetLaunchInfo(int selectedGame);
 
+	// Launch info for one explicit game folder, skipping the folder scan (used by
+	// the console frontend via --gamedir so the launcher window never appears).
+	static GameLaunchInfo GetLaunchInfoForFolder(const std::string& path);
+
 	static Array<GameLaunchInfo> Games;
 
 private:

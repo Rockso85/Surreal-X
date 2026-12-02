@@ -1,0 +1,18 @@
+namespace SurrealUWP
+{
+    // midlrt refuses an activatable runtimeclass with no interfaces, and pulling
+    // IFrameworkViewSource in here would require extra metadata plumbing. This
+    // marker interface exists only to satisfy that rule; the class additionally
+    // implements IFrameworkViewSource and IFrameworkView in C++, which is what
+    // the shell and CoreApplication::Run actually ask for.
+    interface IAppMarker
+    {
+        void Initialize();
+    }
+
+    // The activatable class named by AppxManifest EntryPoint="SurrealUWP.App".
+    runtimeclass App : IAppMarker
+    {
+        App();
+    }
+}

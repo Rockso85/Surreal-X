@@ -154,6 +154,12 @@ void GameWindow::OnLostFocus()
 
 std::unique_ptr<GameWindow> GameWindow::Create(GameWindowHost* windowHost)
 {
+#if defined(SURREAL_CONSOLE)
+	// LauncherSettings defaults to Vulkan and there is no launcher on the console to
+	// change that, while D3D11 is the only backend compiled into this target. The API
+	// is not cosmetic: the window uses it to decide how it presents.
+	RenderAPI api = RenderAPI::D3D11;
+#else
 	RenderAPI api;
 	switch (LauncherSettings::Get().RenderDevice.Type)
 	{
@@ -163,6 +169,7 @@ std::unique_ptr<GameWindow> GameWindow::Create(GameWindowHost* windowHost)
 	case RenderDeviceType::D3D12: api = RenderAPI::D3D12; break;
 	case RenderDeviceType::OpenGL: api = RenderAPI::OpenGL; break;
 	}
+#endif
 	return std::make_unique<GameWindow>(windowHost, api);
 }
 

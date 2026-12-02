@@ -18,6 +18,37 @@
 #include <initguid.h>
 DEFINE_GUID(WKPDID_D3DDebugObjectName, 0x429b8c22, 0x9188, 0x4b0c, 0x87, 0x42, 0xac, 0xb0, 0xbf, 0x85, 0xc2, 0x00);
 
+// Set by the UWP host before the render device is created. When non-null the
+// swap chain is created for the CoreWindow the shell owns instead of for an HWND.
+static IUnknown* g_uwpCoreWindow = nullptr;
+
+void D3D11RenderDevice::SetUwpCoreWindow(IUnknown* coreWindow)
+{
+	g_uwpCoreWindow = coreWindow;
+}
+// C entry point for the widget layer, which cannot include engine headers.
+extern "C" void SurrealSetUwpCoreWindow(IUnknown* coreWindow)
+{
+	D3D11RenderDevice::SetUwpCoreWindow(coreWindow);
+}
+
+// A CoreWindow swap chain is created with no flags, and ResizeBuffers rejects a call
+// whose flags differ from the ones it was created with (E_INVALIDARG). The desktop flags
+// below - mode switch, tearing - therefore have to be dropped in a packaged app.
+static UINT GetSwapChainFlags(bool allowTearing)
+{
+#if defined(WINAPI_FAMILY_APP) && defined(WINAPI_FAMILY) && (WINAPI_FAMILY == WINAPI_FAMILY_APP)
+	(void)allowTearing;
+	return 0;
+#else
+	UINT flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
+	if (allowTearing)
+		flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+	return flags;
+#endif
+}
+
+
 D3D11RenderDevice::D3D11RenderDevice(Widget* InViewport)
 {
 	Viewport = InViewport;
@@ -45,7 +76,13 @@ HWND D3D11RenderDevice::GetWindowHandle()
 {
 	// To do: this is different for SDL2 backend on Windows
 	// return SDL_GetTheWin32Handle(static_cast<Win32NativeHandle*>(Viewport->GetNativeHandle())->window);
+#if defined(WINAPI_FAMILY_APP) && defined(WINAPI_FAMILY) && (WINAPI_FAMILY == WINAPI_FAMILY_APP)
+	// A packaged app has no HWND: the shell owns the window. The swap chain is
+	// created for the CoreWindow instead (see SetUwpCoreWindow).
+	return nullptr;
+#else
 	return static_cast<Win32NativeHandle*>(Viewport->GetNativeHandle())->hwnd;
+#endif
 }
 
 bool D3D11RenderDevice::Init(int NewX, int NewY, bool Fullscreen)
@@ -53,10 +90,17 @@ bool D3D11RenderDevice::Init(int NewX, int NewY, bool Fullscreen)
 	ActiveHdr = Hdr;
 	BufferCount = UseVSync ? 2 : 3;
 
+#if defined(WINAPI_FAMILY_APP) && defined(WINAPI_FAMILY) && (WINAPI_FAMILY == WINAPI_FAMILY_APP)
+	// GDI screen queries do not exist in an AppContainer; the window itself is
+	// the display on the console.
+	DesktopResolution.Width = NewX;
+	DesktopResolution.Height = NewY;
+#else
 	HDC screenDC = GetDC(0);
 	DesktopResolution.Width = GetDeviceCaps(screenDC, HORZRES);
 	DesktopResolution.Height = GetDeviceCaps(screenDC, VERTRES);
 	ReleaseDC(0, screenDC);
+#endif
 
 	try
 	{
@@ -143,15 +187,32 @@ bool D3D11RenderDevice::Init(int NewX, int NewY, bool Fullscreen)
 			swapDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
 			swapDesc.Flags = swapChainFlags;
 			swapDesc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
-			result = dxgiFactory->CreateSwapChainForHwnd(Device, GetWindowHandle(), &swapDesc, nullptr, nullptr, SwapChain1.TypedInitPtr());
-			if (SUCCEEDED(result))
+			if (g_uwpCoreWindow)
 			{
-				dxgiFactory->MakeWindowAssociation(GetWindowHandle(), DXGI_MWA_NO_ALT_ENTER);
+				// UWP: the shell owns the window, so there is no HWND. A CoreWindow swap
+				// chain only accepts flip-sequential without mode-switch/tearing flags,
+				// and MakeWindowAssociation is an HWND-only API.
+				swapDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+				swapDesc.Flags = 0;
+				result = dxgiFactory->CreateSwapChainForCoreWindow(Device, g_uwpCoreWindow, &swapDesc, nullptr, SwapChain1.TypedInitPtr());
+				if (FAILED(result))
+				{
+					LogMessage("D3D11Drv: CreateSwapChainForCoreWindow failed");
+					DxgiSwapChainAllowTearing = false;
+				}
 			}
 			else
 			{
-				LogMessage("D3D11Drv: CreateSwapChainForHwnd failed");
-				DxgiSwapChainAllowTearing = false;
+				result = dxgiFactory->CreateSwapChainForHwnd(Device, GetWindowHandle(), &swapDesc, nullptr, nullptr, SwapChain1.TypedInitPtr());
+				if (SUCCEEDED(result))
+				{
+					dxgiFactory->MakeWindowAssociation(GetWindowHandle(), DXGI_MWA_NO_ALT_ENTER);
+				}
+				else
+				{
+					LogMessage("D3D11Drv: CreateSwapChainForHwnd failed");
+					DxgiSwapChainAllowTearing = false;
+				}
 			}
 		}
 		if (SUCCEEDED(result))
@@ -191,6 +252,12 @@ bool D3D11RenderDevice::Init(int NewX, int NewY, bool Fullscreen)
 			}
 			else
 			{
+#if defined(WINAPI_FAMILY_APP) && defined(WINAPI_FAMILY) && (WINAPI_FAMILY == WINAPI_FAMILY_APP)
+				// No DEVMODE/EnumDisplaySettings on UWP; the CoreWindow swap chain
+				// follows the display's own mode.
+				swapDesc.BufferDesc.RefreshRate.Numerator = 60;
+				swapDesc.BufferDesc.RefreshRate.Denominator = 1;
+#else
 				DEVMODE devmode = {};
 				devmode.dmSize = sizeof(DEVMODE);
 				if (EnumDisplaySettings(nullptr, ENUM_CURRENT_SETTINGS, &devmode) && devmode.dmDisplayFrequency > 1)
@@ -198,6 +265,7 @@ bool D3D11RenderDevice::Init(int NewX, int NewY, bool Fullscreen)
 					swapDesc.BufferDesc.RefreshRate.Numerator = devmode.dmDisplayFrequency;
 					swapDesc.BufferDesc.RefreshRate.Denominator = 1;
 				}
+#endif
 			}
 
 			// First try create a swap chain for Windows 8 and newer. If that fails, try the old for Windows 7
@@ -206,6 +274,12 @@ bool D3D11RenderDevice::Init(int NewX, int NewY, bool Fullscreen)
 			{
 				swapDesc.SwapEffect = swapeffect;
 
+#if defined(WINAPI_FAMILY_APP) && defined(WINAPI_FAMILY) && (WINAPI_FAMILY == WINAPI_FAMILY_APP)
+				// D3D11CreateDeviceAndSwapChain is a desktop-only API: it takes an HWND
+				// swap chain description. Packaged apps use D3D11CreateDevice plus
+				// CreateSwapChainForCoreWindow.
+				result = E_FAIL;
+#else
 				result = D3D11CreateDeviceAndSwapChain(
 					nullptr,
 					D3D_DRIVER_TYPE_HARDWARE,
@@ -218,6 +292,7 @@ bool D3D11RenderDevice::Init(int NewX, int NewY, bool Fullscreen)
 					Device.TypedInitPtr(),
 					&FeatureLevel,
 					Context.TypedInitPtr());
+#endif
 				if (SUCCEEDED(result))
 					break;
 
@@ -364,9 +439,7 @@ bool D3D11RenderDevice::SetRes(int NewX, int NewY, bool Fullscreen)
 	// Resize the swap chain buffers before doing the mode switch. Shouldn't really make any difference but you never know!
 	if (Fullscreen)
 	{
-		UINT flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
-		if (DxgiSwapChainAllowTearing)
-			flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+		UINT flags = GetSwapChainFlags(DxgiSwapChainAllowTearing);
 		SwapChain->ResizeBuffers(UseVSync ? 2 : 3, NewX, NewY, ActiveHdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM, flags);
 	}
 
@@ -381,6 +454,11 @@ bool D3D11RenderDevice::SetRes(int NewX, int NewY, bool Fullscreen)
 		modeDesc.RefreshRate.Numerator = RefreshRate;
 		modeDesc.RefreshRate.Denominator = 1;
 	}
+#if defined(WINAPI_FAMILY_APP) && defined(WINAPI_FAMILY) && (WINAPI_FAMILY == WINAPI_FAMILY_APP)
+	// No DEVMODE enumeration on UWP; the CoreWindow swap chain follows the display.
+	modeDesc.RefreshRate.Numerator = 60;
+	modeDesc.RefreshRate.Denominator = 1;
+#else
 	else
 	{
 		DEVMODE devmode = {};
@@ -391,6 +469,7 @@ bool D3D11RenderDevice::SetRes(int NewX, int NewY, bool Fullscreen)
 			modeDesc.RefreshRate.Denominator = 1;
 		}
 	}
+#endif
 
 	if (Fullscreen)
 	{
@@ -478,15 +557,16 @@ void D3D11RenderDevice::ReleaseSwapChainResources()
 
 bool D3D11RenderDevice::UpdateSwapChain()
 {
-	UINT flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
-	if (DxgiSwapChainAllowTearing)
-		flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+	UINT flags = GetSwapChainFlags(DxgiSwapChainAllowTearing);
 
 	LogMessage("D3D11Drv: Updating SwapChain size to " + std::to_string(CurrentSizeX) + " x " + std::to_string(CurrentSizeY));
 
 	HRESULT result = SwapChain->ResizeBuffers(BufferCount, CurrentSizeX, CurrentSizeY, ActiveHdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM, flags);
 	if (FAILED(result))
 	{
+		char hrtext[48];
+		sprintf_s(hrtext, "0x%08lX", (unsigned long)result);
+		LogMessage(std::string("D3D11Drv: ResizeBuffers failed, hr=") + hrtext);
 		return false;
 	}
 

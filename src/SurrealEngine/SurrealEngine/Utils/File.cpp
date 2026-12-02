@@ -5,6 +5,21 @@
 #include "Utils/StrTools.h"
 #ifdef WIN32
 #include <Windows.h>
+#if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_APP)
+#include <winrt/Windows.Storage.h>
+#endif
+#if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_APP)
+// AppContainer builds only get CreateFile2; the behaviour we need is identical.
+static HANDLE AppContainerCreateFile(const wchar_t* path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD flags, HANDLE)
+{
+	CREATEFILE2_EXTENDED_PARAMETERS params = {};
+	params.dwSize = sizeof(params);
+	params.dwFileAttributes = (flags & 0xFFFF);
+	return CreateFile2(path, access, share, disposition, &params);
+}
+#define CreateFile AppContainerCreateFile
+#endif
+
 #include <Shlwapi.h>
 #include <Shlobj.h>
 #else
@@ -328,6 +343,12 @@ void Directory::create(const std::string& path)
 
 fs::path Directory::localAppData()
 {
+#if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_APP)
+	// An AppContainer has no shell32 known folders; the package LocalState folder is
+	// the equivalent writable location.
+	return fs::path(winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str());
+#else
+{
 	PWSTR path = nullptr;
 	if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &path)))
 		throw std::runtime_error("SHGetKnownFolderPath(FOLDERID_LocalAppData) failed");
@@ -343,6 +364,9 @@ fs::path Directory::localAppData()
 		throw;
 	}
 }
+#endif
+}
+
 
 #else
 

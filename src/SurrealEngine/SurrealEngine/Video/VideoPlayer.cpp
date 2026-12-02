@@ -65,6 +65,10 @@ public:
 		if (Audio.StreamIndex == -1)
 			throw std::runtime_error("AVI file has no audio stream");
 
+#if defined(SURREAL_CONSOLE)
+		// SurrealVideo is not part of the console package yet: play nothing rather than crash.
+		return;
+#endif
 		VideoDecoder = std::shared_ptr<IVideoDecoder>(CreateVideoDecoder(), [](IVideoDecoder* decoder) { decoder->Release(); });
 		AudioDecoder = std::shared_ptr<IAudioDecoder>(CreateAudioDecoder(streamHeaders[Audio.StreamIndex].Audio.Channels, streamHeaders[Audio.StreamIndex].Audio.BlockAlign), [](IAudioDecoder* decoder) { decoder->Release(); });
 		DecodeAudio();

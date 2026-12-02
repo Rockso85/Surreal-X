@@ -3,6 +3,7 @@ project(surrealwidgets)
 
 option(ENABLE_METAL "Enable Metal support for application rendering" ON)
 option(ENABLE_OPENGL "Enable OpenGL support for application rendering" ON)
+option(ENABLE_UWP "Build the UWP (CoreWindow) display backend" OFF)
 
 if(WIN32 OR APPLE)
 	option(ENABLE_SDL3 "Enable SDL3 backend. Optional on all platforms" OFF)
@@ -166,6 +167,11 @@ set(SURREALWIDGETS_INCLUDES
 	include/surrealwidgets/systemdialogs/save_file_dialog.h
 )
 
+set(SURREALWIDGETS_UWP_SOURCES
+	src/window/uwp/uwp_display_window.cpp
+	src/window/uwp/uwp_display_window.h
+)
+
 set(SURREALWIDGETS_WIN32_SOURCES
 	src/window/win32/win32_display_backend.cpp
 	src/window/win32/win32_display_backend.h
@@ -307,7 +313,11 @@ set(SURREALWIDGETS_INCLUDE_DIRS include/surrealwidgets src)
 set(SURREALWIDGETS_COMPILE_OPTIONS)
 
 if(WIN32)
-	list(APPEND SURREALWIDGETS_SOURCES ${SURREALWIDGETS_WIN32_SOURCES})
+	if(ENABLE_UWP)
+		list(APPEND SURREALWIDGETS_SOURCES ${SURREALWIDGETS_UWP_SOURCES})
+	else()
+		list(APPEND SURREALWIDGETS_SOURCES ${SURREALWIDGETS_WIN32_SOURCES})
+	endif()
 	set(SURREALWIDGETS_DEFINES -DUNICODE -D_UNICODE)
 	set(SURREALWIDGETS_LINK_OPTIONS)
 	if(MSVC)

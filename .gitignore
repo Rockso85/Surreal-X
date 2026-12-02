@@ -1,0 +1,40 @@
+# Build output - never published
+/build/
+/build-uwp/
+/frontend/out/
+/uwp/out/
+/uwp/out-engine/
+/uwp/layout/
+/uwp/msix/
+/uwp/logs/
+/logs/
+/out/
+/cmake-build*/
+
+# Binaries and intermediate files
+*.obj
+*.pdb
+*.ilk
+*.idb
+*.exp
+*.lib
+*.exe
+*.dll
+*.appx
+*.msixupload
+*.cer
+*.pfx
+
+# The one binary we do publish: the signed package in dist/
+!dist/*.msix
+
+# Local Python state
+__pycache__/
+*.pyc
+
+# Upstream clone kept for merging upstream changes (not part of this repo)
+/.engine-upstream.git/
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db

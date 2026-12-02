@@ -359,7 +359,15 @@ void Win32DisplayWindow::Hide()
 void Win32DisplayWindow::Activate()
 {
 	if (!PopupWindow)
+	{
+		// SetFocus alone only moves keyboard focus inside the calling thread's
+		// foreground window. When this window is being raised over another window
+		// of the same process (the console menu over the game) Windows keeps
+		// routing the keyboard to whichever window is foreground, so the new
+		// window has to take the foreground as well.
+		SetForegroundWindow(WindowHandle.hwnd);
 		SetFocus(WindowHandle.hwnd);
+	}
 }
 
 void Win32DisplayWindow::ShowCursor(bool enable)

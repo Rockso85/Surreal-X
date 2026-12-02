@@ -557,6 +557,10 @@ void NActor::PlaySound(UObject* Self, UObject* Sound, std::optional<uint8_t> Slo
 	USound* s = UObject::Cast<USound>(Sound);
 	if (s)
 	{
+		// Fire sounds are how the rumble knows a shot actually left the gun; holding the
+		// trigger fires nothing between shots.
+		engine->OnActorPlayedSound(SelfActor, s);
+
 		int id = engine->audiodev->CreateSoundId(SelfActor, Slot ? (ESoundSlot)*Slot : SLOT_Misc, bNoOverride && *bNoOverride);
 		if (engine->LaunchInfo.IsKlingonHonorGuard())
 		{

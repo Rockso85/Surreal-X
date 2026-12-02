@@ -96,6 +96,12 @@ public:
 	UObject* GetUObject() const { return Object; }
 	LatentRunState GetLatentState() const { return LatentState; }
 
+	// State changes made during this actor tick. Unreal's weapon states can bounce between
+	// each other inside one tick - Idle -> AltFire -> AltFiring -> Idle while the Dispersion
+	// Pistol is empty - and without a limit that cycle eats the whole frame.
+	int StateChangesThisTick = 0;
+	bool StateChangeLimitLogged = false;
+
 private:
 	void InitVariables();
 	void DeinitVariables();

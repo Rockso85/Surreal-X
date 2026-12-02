@@ -185,6 +185,11 @@ void UActor::Tick(float elapsed)
 
 	if (StateFrame)
 	{
+		// Per-tick budget for state changes, so state code that bounces between states cannot
+		// spend the whole tick inside itself.
+		StateFrame->StateChangesThisTick = 0;
+		StateFrame->StateChangeLimitLogged = false;
+
 		LatentRunState latentState = StateFrame->GetLatentState();
 		if (latentState == LatentRunState::Sleep)
 		{
