@@ -3007,7 +3007,10 @@ void D3D11RenderDevice::DrawEntry(const DrawBatchEntry& entry)
 	if (!TessellationLogged)
 	{
 		TessellationLogged = true;
-		LogMessage("D3D11Drv: tessellation active");
+		LogMessage("D3D11Drv: tessellation active, height " + std::to_string(entry.PackLights.Tess.z) +
+			" fade " + std::to_string(entry.PackLights.Tess.w) +
+			" uv " + std::to_string(entry.PackLights.UvBounds.x) + "," + std::to_string(entry.PackLights.UvBounds.y) +
+			" to " + std::to_string(entry.PackLights.UvBounds.z) + "," + std::to_string(entry.PackLights.UvBounds.w));
 	}
 }
 
