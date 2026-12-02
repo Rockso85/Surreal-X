@@ -215,6 +215,7 @@ public:
 	} Batch;
 	std::vector<DrawBatchEntry> QueuedBatches;
 	bool ActorLightsValid = false;
+	bool TessellationLogged = false;
 	D3D11PackLightBlock ActorPackLights;
 	D3D11CachedTexture* nulltex = nullptr;
 
