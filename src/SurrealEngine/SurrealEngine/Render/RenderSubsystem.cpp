@@ -126,6 +126,22 @@ void RenderSubsystem::UpdateTextureInfo(TextureInfo& info, const Poly& poly, UTe
 
 void RenderSubsystem::UpdateTextureInfo(TextureInfo& info, UTexture* texture)
 {
+	// Resolve an external texture pack once per texture, before the info snapshot is
+	// built, so the renderer sees the replacement data instead of the package mipmaps.
+	if (texture && !texture->OverridesResolved)
+	{
+		texture->ApplyTextureOverrides(engine->LaunchInfo.gameRootFolder);
+		// A full pack replaces hundreds of textures; log enough to confirm it is working
+		// without drowning the rest of the log.
+		static int overrideLogs = 0;
+		if (!texture->OverrideNote.empty() && overrideLogs < 40)
+		{
+			overrideLogs++;
+			LogMessage(texture->OverrideNote);
+			if (overrideLogs == 40)
+				LogMessage("Texture pack: further overrides are not logged");
+		}
+	}
 	info.Texture = texture;
 	info.CacheID = (uint64_t)(ptrdiff_t)texture;
 

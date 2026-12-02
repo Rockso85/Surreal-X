@@ -18,6 +18,12 @@ D3D11TextureUploader* D3D11TextureUploader::GetUploader(TextureFormat format)
 		Uploaders[TextureFormat::BGRA8_LM].reset(new D3D11TextureUploader_BGRA8_LM());
 		Uploaders[TextureFormat::R5G6B5].reset(new D3D11TextureUploader_Simple(DXGI_FORMAT_B5G6R5_UNORM, 2));
 		Uploaders[TextureFormat::BC1].reset(new D3D11TextureUploader_4x4Block(DXGI_FORMAT_BC1_UNORM, 8));
+		// Added for the DDS texture packs: normal maps arrive as BC5, diffuse maps as BC1/BC3/BC7.
+		Uploaders[TextureFormat::BC2].reset(new D3D11TextureUploader_4x4Block(DXGI_FORMAT_BC2_UNORM, 16));
+		Uploaders[TextureFormat::BC3].reset(new D3D11TextureUploader_4x4Block(DXGI_FORMAT_BC3_UNORM, 16));
+		Uploaders[TextureFormat::BC4].reset(new D3D11TextureUploader_4x4Block(DXGI_FORMAT_BC4_UNORM, 8));
+		Uploaders[TextureFormat::BC5].reset(new D3D11TextureUploader_4x4Block(DXGI_FORMAT_BC5_UNORM, 16));
+		Uploaders[TextureFormat::BC7].reset(new D3D11TextureUploader_4x4Block(DXGI_FORMAT_BC7_UNORM, 16));
 		Uploaders[TextureFormat::RGB8].reset(new D3D11TextureUploader_RGB8());
 		Uploaders[TextureFormat::BGRA8].reset(new D3D11TextureUploader_Simple(DXGI_FORMAT_B8G8R8A8_UNORM, 4));
 		Uploaders[TextureFormat::RGBA32_F].reset(new D3D11TextureUploader_Simple(DXGI_FORMAT_R32G32B32A32_FLOAT, 16));
