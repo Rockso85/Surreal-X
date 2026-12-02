@@ -5,6 +5,10 @@ bundled with it. This page summarises what matters when redistributing a build o
 
 ## Engine
 
+The root `LICENSE` applies zlib to the Surreal X additions (the UWP host in `uwp/`, the
+XAudio2 device, the UWP window backend and the console menu); the files under
+`src/SurrealEngine/` keep the upstream terms below.
+
 - **Surreal Engine** — zlib. Copyright (c) 2021-2026 Magnus Norddahl, Lupert Everett and
   contributors. This fork alters it; the alterations are the commits after the upstream snapshot
   `4e693679`, which is the first commit in this repository.
