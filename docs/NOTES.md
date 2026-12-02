@@ -69,6 +69,13 @@ polygons, then the frame is re-orthonormalised with `cross`.
   the shading otherwise only shows near real lights); it painted false relief over walls lit
   entirely by the lightmap and made them look embossed, so the fallback is now no shading at all.
   The normal slope is multiplied by 1.5, not 2: at 2 the mortar went black.
+
+  Mip selection: the parallax shifts `uv` inside a loop whose trip count varies per pixel, so
+  implicit derivatives taken after it jump between pixels and the texture is sampled at the
+  coarsest mip. On hardware that showed as the whole wall smeared into a few big blobs, worse
+  as the relief went up (`warning X3570: gradient instruction used in a loop`). The diffuse is
+  now `SampleGrad` with the derivatives of the untouched `input.texCoord`, and the two pack maps
+  are `SampleLevel(..., 0)` because they ship as a single mip.
 Per-pixel lighting from the level's lights.
 
 `LightSystem::CollectSurfaceLights` walks `LightActorTree::CollectLights` around the polygon's own

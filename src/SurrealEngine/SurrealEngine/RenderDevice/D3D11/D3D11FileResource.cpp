@@ -158,14 +158,14 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			{
 				// The pack's height maps only cover about 0.2 to 0.75; stretching that to 0..1
 				// gives the march a usable range.
-				return saturate((texHeight.Sample(samplerTexHeight, uv).r - 0.2) * 1.7);
+				return saturate((texHeight.SampleLevel(samplerTexHeight, uv, 0).r - 0.2) * 1.7);
 			}
 
 			float3 packTangentNormal(float2 uv)
 			{
 				// The pack's maps are gentle (red and green sit close to 128), so the slope is
 				// doubled before the frame is rebuilt, otherwise the relief barely reads.
-				float2 xy = clamp((texBump.Sample(samplerTexBump, uv).rg * 2.0 - 1.0) * 1.5, -1.0, 1.0);
+				float2 xy = clamp((texBump.SampleLevel(samplerTexBump, uv, 0).rg * 2.0 - 1.0) * 1.5, -1.0, 1.0);
 				return float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
 			}
 
@@ -186,6 +186,11 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				bool hasHeight = (input.flags & 256) != 0;
 
 				float2 uv = input.texCoord;
+				// Derivatives of the untouched texture coordinates. The parallax shifts uv inside a
+				// loop with a per-pixel trip count, and implicit derivatives taken after that jump
+				// between pixels and select the coarsest mip, which smears the whole texture.
+				float2 uvDx = ddx(input.texCoord);
+				float2 uvDy = ddy(input.texCoord);
 				float3 toEye = normalize(-input.viewPos);
 				float3 tangent, bitangent, viewNormal;
 				if (hasBump || hasHeight)
@@ -227,7 +232,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					uv += depthDir * hitDepth;	// the mortar (height 0) stays put, raised texels move
 				}
 
-				output.outColor = darkClamp(textureTex(uv)) * input.color;
+				output.outColor = darkClamp(tex.SampleGrad(samplerTex, uv, uvDx, uvDy)) * input.color;
 				output.outColor.rgb *= actorXBlending;
 
 				if (hasBump)
