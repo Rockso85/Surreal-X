@@ -6,14 +6,14 @@
     IgnorableNamespaces="uap rescap">
 
   <Identity
-      Name="SurrealUWP.Spike"
+      Name="Rockso85.SurrealX"
       Publisher="CN=SurrealUWPDev"
-      Version="1.0.0.0"
+      Version="1.0.1.0"
       ProcessorArchitecture="x64" />
 
   <Properties>
     <DisplayName>Surreal X</DisplayName>
-    <PublisherDisplayName>SurrealUWPDev</PublisherDisplayName>
+    <PublisherDisplayName>Rockso85</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 

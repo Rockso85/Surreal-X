@@ -126,6 +126,7 @@ void RenderSubsystem::PostRender()
 	// Drawn last, so the pause menu sits on top of the HUD. The canvas is already set up
 	// for 2D text here, which is why it is not drawn from the engine's own loop.
 	engine->DrawConsoleMenuOverlay(*this);
+	engine->DrawLoadingOverlay(*this);
 #endif
 	
 	if (ShowCollisionDebug)

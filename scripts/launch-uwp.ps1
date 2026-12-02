@@ -1,5 +1,5 @@
 param(
-    [string]$Pfn = "SurrealUWP.Spike_9k9pntrdg00cg",
+    [string]$Pfn = "Rockso85.SurrealX_9k9pntrdg00cg",
     [string]$AppId = "App"
 )
 
