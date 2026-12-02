@@ -36,18 +36,21 @@ polygons have no tangents and the engine keeps no per-pixel normal, and the deri
 stable inside a polygon. The normal is flipped to face the camera because winding differs between
 polygons, then the frame is re-orthonormalised with `cross`.
 
-- Height: the sampled height, stretched from the pack's 0.2..0.75 range to 0..1 and centred on
-  its mean, displaces the texture along the view ray in tangent space, up to 0.05 UV and faded
-  out past 2500 view units. Two earlier versions were tried and rejected: a single offset of at
-  most 0.02 UV was invisible, and a six step occlusion march quantised almost every pixel to the
-  same step (the data clusters near 0.5), so the texture appeared to slide outwards rather than
-  gain relief. Centring on the mean is what keeps flat areas in place. There is no self
-  occlusion, so a brick face does not cast onto the mortar behind it. It needs no lighting.
+- Height: an eight step occlusion march along the view ray in tangent space, with the hit depth
+  refined between the last two samples and centred on the mean height. Heights are stretched
+  from the pack's 0.2..0.75 range to 0..1 before the march; the ray starts at the surface and
+  the first step where the height field rises above it is the visible texel, so a raised brick
+  hides the mortar behind it. Earlier attempts were rejected: a single offset of at most 0.02 UV
+  was invisible, and a six step march without refinement quantised almost every pixel to the
+  same step (the data clusters near 0.5), so the texture appeared to slide outwards. The march
+  length comes from the `Relief intensity` slider (0.02..0.12 UV, default 0.5 -> 0.07) and fades
+  out past 2500 view units. It needs no lighting.
 - Normal: the map is unswizzled from BC1 RGB with the slope doubled (the pack's maps are gentle:
-  red and green sit within a few levels of 128), Z reconstructed, transformed into view space,
-  and compared against a light direction built from the eye vector plus a screen space offset
-  (up and left). The ratio against the unperturbed normal is clamped to 0.55..1.7 so flat areas
-  keep their original brightness and no surface can go black.
+  red and green sit within a few levels of 128), Z reconstructed and transformed into view space.
+  With per-pixel lighting on it is shaded against the level's lights (below); with the switch off
+  it falls back to a light direction built from the eye vector plus a screen space offset (up and
+  left). The ratio against the unperturbed normal is clamped to 0.55..1.7 so flat areas keep
+  their original brightness and no surface can go black.
 Per-pixel lighting from the level's lights.
 
 `LightSystem::CollectSurfaceLights` walks `LightActorTree::CollectLights` around the polygon's own
@@ -59,7 +62,7 @@ arrays only when the surface's texture has a normal map and `RenderDevice::PackN
 so a level without a pack does no extra work.
 
 `DrawComplexSurface` transforms the positions into view space with `ObjectToView` and copies them
-into `D3D11PackLightBlock` (count, 8 position/1-over-radius-squared, 8 colours), which is part of
+into `D3D11PackLightBlock` (params, ambient, 8 position/1-over-radius-squared, 8 colours), which is part of
 the batch key, so surfaces needing different lights split into separate draws. `DrawEntry` uploads
 it to a small constant buffer and binds it at `b1`; the shader loops over the count, applies the
 same cubic falloff as `VertexLight::LightDistanceFalloff`, and accumulates `N.L` for the bump
@@ -67,8 +70,30 @@ normal and for the geometric normal. The ratio is applied to the colour, clamped
 the baked brightness and shadows survive and only the relief changes. With no light in range it
 falls back to the old camera-anchored light.
 
-Known limits: eight lights per surface (the strongest by colour times attenuation win), no
-per-light shadow test for the direction, and actor meshes still light per vertex.
+`PackPerPixel` and `PackRelief` on the render device are set from the settings page rows
+`Per-pixel lighting` and `Relief intensity`, saved in the user ini as
+`SurrealConsole/PerPixelLighting` and `SurrealConsole/ReliefIntensity` (whole percent). The
+switch only changes the shader path: with it off the bump maps use the camera-anchored light and
+actors use their vertex light.
+
+Actor meshes (per-pixel lighting).
+
+`RenderDevice::SetPackLighting` carries the actor's `VertexLight::AmbientColor`, `ScaleGlow` and
+up to eight lights (location, colour, 1/radius^2) to the device, which transforms them into view
+space and stores them as a pending `D3D11PackLightBlock`. `VisibleMesh` calls it immediately
+before each `DrawGouraudPolygon`, and the device consumes the block for that draw only, so
+particles, decals and anything else that does not ask keep vertex lighting. Polygons drawn with
+`PF_Modulated`/`PF_Unlit` are skipped because their vertex colour is not lighting. `GouraudVertex`
+gained a world-space `Normal` (the visible mesh already computed it for the vertex light), which
+the scene vertex layout passes through `AttrNormal`; the shader rotates it with `ObjectToView`,
+interpolates it, and evaluates the same formula as `VertexLight::GetVertexLight` per pixel, with
+`abs(N.L)` for two-sided polygons. The vertex colour is set to white for those draws so the light
+is not applied twice, and `PackAmbient.rgb` carries the ambient colour with `.a` the scale glow.
+Cost is up to eight lights per pixel on actor pixels; the switch turns it off.
+
+Known limits: eight lights per surface or actor (the strongest by colour times attenuation win),
+no per-light shadow test for the direction, and the relief is displaced rather than shadowed
+where an actor would occlude it (actors have no pack maps).
 
 
 

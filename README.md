@@ -7,14 +7,13 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.0.9 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.1.0 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
-Not in this build: normal and height map shading (the files are found and loaded, but the
-renderer still uses the game's baked lighting, so they do not change the picture yet — see
-[Roadmap](#roadmap)), video playback, multiplayer, and any form of retail Store distribution
-— this is a Developer Mode homebrew package.
+Not in this build: per-light shadow occlusion for the relief (the level's lights bend it, they
+do not shadow it), specular from the texture's specs, video playback, multiplayer, and any form
+of retail Store distribution — this is a Developer Mode homebrew package.
 
 ## Requirements
 
@@ -36,7 +35,7 @@ renderer still uses the game's baked lighting, so they do not change the picture
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.0.9.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.0.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -65,7 +64,8 @@ without touching the console.
 | Start | Console menu |
 
 Deadzone, look inversion, sensitivity, auto aim, crosshair, vibration, brightness, HUD scale,
-field of view, music and sound volume all live in the console menu under **Settings**.
+field of view, music and sound volume, the bump and height maps with their per-pixel lighting
+and relief intensity all live in the console menu under **Settings**.
 
 ## Console menu
 
@@ -88,18 +88,26 @@ mod page describes. Base textures support DXT1/DXT3/DXT5, BC5, BC7 and uncompres
 DDS, with their mip chains; the override is resolved once per texture and logged as
 `Texture pack: <Package>.<Group>.<Name> <- <format> <w>x<h>, N mip(s)`.
 
-Both maps are now used on level geometry. The height map shifts the texture along the view
-ray, centred on its mean so flat areas stay put: up to 5% of the texture at grazing angles,
-faded out with distance. The normal map is shaded per pixel from the level's own lights: up to eight
-lights near each surface come from the engine's light tree, so a torch lights the side of a
-brick that faces it and the relief changes as lights move. Unreal's lightmap stays the diffuse
-term, so shadows and overall brightness are unchanged; only the direction the relief bends to
-comes from those lights, and a surface with nothing in range falls back to a camera-anchored
-light so it still reads. Geometry without the maps keeps its original shading.
+Both maps are used on level geometry. The height map is traced as a short occlusion march
+(eight steps, refined between the last two, centred on the pack's mean height), so a raised
+brick hides the mortar behind it instead of the whole texture sliding; the depth is scaled by
+the `Relief intensity` slider. The normal map is shaded per pixel from the level's own lights:
+up to eight lights near each surface come from the engine's light tree, so a torch lights the
+side of a brick that faces it and the relief changes as lights move. Unreal's lightmap stays the
+diffuse term, so shadows and overall brightness are unchanged; only the direction the relief
+bends to comes from those lights, and a surface with nothing in range falls back to a
+camera-anchored light so it still reads.
 
-Both are controlled by one switch on the settings page (`Bump and height maps`), so a pack can
-be compared against the original look without deleting files; the choice is saved in the user
-ini as `SurrealConsole/DetailMaps`.
+Actor meshes get the same per-pixel lighting: the smooth normals are interpolated and the same
+ambient, scale glow and light list the vertex light used are evaluated per pixel, so characters
+and items shade smoothly as they move through a room. Geometry without the maps keeps its
+original shading.
+
+Three rows control this: `Bump and height maps` (the pack as a whole), `Per-pixel lighting` (the
+level's lights, for both geometry and actors; off falls back to the earlier camera-anchored
+light) and `Relief intensity` (0-100%). They are saved as `SurrealConsole/DetailMaps`,
+`SurrealConsole/PerPixelLighting` and `SurrealConsole/ReliefIntensity`, so a pack can also be
+compared against the original look by switching the first row off.
 
 ## Building from source
 
@@ -137,10 +145,10 @@ requests, so the fork is distributed here instead.
 
 ## Roadmap
 
-**Next: per-pixel light for actors too.** The bump maps now follow the level's lights, but
-actor meshes are still lit per vertex, and the shader takes at most eight lights per surface
-with no per-light occlusion. The pack has no specular map, but with light data on the GPU a
-specular term from `Texture.Specular` is now a small addition.
+**Next: specular from the texture's specs.** The pack has no specular map, but with the light
+data already on the GPU a specular term from `Texture.Specular` is a small addition. After that,
+per-light occlusion traces for the relief, and a quality setting for the actor light loop if
+the Series S notices the cost.
 
 After that, roughly in order: asynchronous map loading to cut the load screen short, autosave and
 suspend/resume handling, controller remapping and per-axis aim tuning, and loading custom maps
