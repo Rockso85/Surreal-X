@@ -88,14 +88,14 @@ mod page describes. Base textures support DXT1/DXT3/DXT5, BC5, BC7 and uncompres
 DDS, with their mip chains; the override is resolved once per texture and logged as
 `Texture pack: <Package>.<Group>.<Name> <- <format> <w>x<h>, N mip(s)`.
 
-Both maps are now used on level geometry. The height map drives a stepped parallax occlusion march (six samples along the view ray,
-up to 8% of the texture at grazing angles, faded out with distance), and
-the normal map is shaded per pixel from the level's own lights: up to eight lights near each
-surface come from the engine's light tree, so a torch lights the side of a brick that faces
-it and the relief changes as lights move. Unreal's lightmap stays the diffuse term, so
-shadows and overall brightness are unchanged; only the direction the relief bends to comes
-from those lights, and a surface with nothing in range falls back to a camera-anchored light
-so it still reads. Geometry without the maps keeps its original shading.
+Both maps are now used on level geometry. The height map drives a stepped parallax occlusion
+march: six samples along the view ray, up to 8% of the texture at grazing angles, faded out
+with distance. The normal map is shaded per pixel from the level's own lights: up to eight
+lights near each surface come from the engine's light tree, so a torch lights the side of a
+brick that faces it and the relief changes as lights move. Unreal's lightmap stays the diffuse
+term, so shadows and overall brightness are unchanged; only the direction the relief bends to
+comes from those lights, and a surface with nothing in range falls back to a camera-anchored
+light so it still reads. Geometry without the maps keeps its original shading.
 
 Both are controlled by one switch on the settings page (`Bump and height maps`), so a pack can
 be compared against the original look without deleting files; the choice is saved in the user
