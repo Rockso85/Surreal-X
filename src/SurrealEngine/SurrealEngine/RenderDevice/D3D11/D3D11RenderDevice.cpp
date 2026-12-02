@@ -3006,7 +3006,7 @@ void D3D11RenderDevice::DrawEntry(const DrawBatchEntry& entry)
 		Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	}
 
-	if (!TessellationLogged)
+	if (tessellating && !TessellationLogged)
 	{
 		TessellationLogged = true;
 		LogMessage("D3D11Drv: tessellation active, height " + std::to_string(entry.PackLights.Tess.z) +

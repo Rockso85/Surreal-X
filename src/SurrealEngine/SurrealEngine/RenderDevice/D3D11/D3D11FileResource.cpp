@@ -173,8 +173,8 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float4 TessParams;
 				}
 
-				SamplerState samplerTexHeight;
-				Texture2D texHeight;
+				SamplerState samplerTexHeight : register(s5);
+				Texture2D texHeight : register(t5);
 
 				struct PatchData
 				{
@@ -223,7 +223,8 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 					// Bounded: whatever reaches this point, a surface can move by at most a few
 					// units, so a bad parameter shows up as flat geometry, never as a vanished level.
-					float offset = clamp(height * fade, -1.0, 1.0) * min(max(TessParams.z, 0.0), 4.0);
+					float nearFade = saturate((length(output.viewPos) - 96.0) / 256.0);
+					float offset = clamp(height * fade, -1.0, 1.0) * min(max(TessParams.z, 0.0), 2.0) * nearFade;
 					float3 displaced = objPos + normal * offset;
 					float4 viewPosition = mul(ObjectToView, float4(displaced, 1.0));
 					output.objPos = displaced;
