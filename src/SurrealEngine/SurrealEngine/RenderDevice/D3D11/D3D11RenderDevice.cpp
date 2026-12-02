@@ -1132,6 +1132,14 @@ void D3D11RenderDevice::CreateScenePass()
 	result = Device->CreateBuffer(&bufDesc, nullptr, ScenePass.ConstantBuffer.TypedInitPtr());
 	ThrowIfFailed(result, "CreateBuffer(ScenePass.ConstantBuffer) failed");
 	SetDebugName(ScenePass.ConstantBuffer, "ScenePass.ConstantBuffer");
+
+	bufDesc = {};
+	bufDesc.Usage = D3D11_USAGE_DEFAULT;
+	bufDesc.ByteWidth = sizeof(D3D11PackLightBlock);
+	bufDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	result = Device->CreateBuffer(&bufDesc, nullptr, ScenePass.PackLightBuffer.TypedInitPtr());
+	ThrowIfFailed(result, "CreateBuffer(ScenePass.PackLightBuffer) failed");
+	SetDebugName(ScenePass.PackLightBuffer, "ScenePass.PackLightBuffer");
 }
 
 void D3D11RenderDevice::CreateSceneSamplers()
@@ -2029,6 +2037,18 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 		Textures->GetTexture(Surface.FogMap, false) : nulltex;
 	info.bumpmap = GetPackTexture(Surface.Texture, true);
 	info.heightmap = GetPackTexture(Surface.Texture, false);
+
+	// Lights arrive in world space and are shaded in view space, where the shader already
+	// builds its normal frame from screen space derivatives.
+	info.packlights = {};
+	int lightCount = Surface.NumLights < SurfaceInfo::MaxSurfaceLights ? Surface.NumLights : SurfaceInfo::MaxSurfaceLights;
+	info.packlights.Count = vec4((float)lightCount, 0.0f, 0.0f, 0.0f);
+	for (int i = 0; i < lightCount; i++)
+	{
+		vec4 viewPos = SceneConstants.ObjectToView * vec4(Surface.LightLocations[i], 1.0f);
+		info.packlights.Position[i] = vec4(viewPos.x, viewPos.y, viewPos.z, Surface.LightInvRadiusSquared[i]);
+		info.packlights.Color[i] = vec4(Surface.LightColors[i], 1.0f);
+	}
 	info.editorcolor = nullptr;
 
 	if (Surface.DetailTexture && Surface.FogMap) info.detailtex = nulltex;
@@ -2815,6 +2835,9 @@ void D3D11RenderDevice::DrawEntry(const DrawBatchEntry& entry)
 
 	Context->PSSetSamplers(0, 6, samplers);
 	Context->PSSetShaderResources(0, 6, views);
+	Context->UpdateSubresource(ScenePass.PackLightBuffer, 0, nullptr, &entry.PackLights, 0, 0);
+	ID3D11Buffer* packLightBuffers[1] = { ScenePass.PackLightBuffer.get() };
+	Context->PSSetConstantBuffers(1, 1, packLightBuffers);
 	Context->PSSetShader(entry.Pipeline->PixelShader, nullptr, 0);
 
 	Context->OMSetBlendState(entry.Pipeline->BlendState, entry.BlendConstants, 0xffffffff);

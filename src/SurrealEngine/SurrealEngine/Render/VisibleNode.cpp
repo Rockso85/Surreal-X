@@ -84,6 +84,38 @@ void VisibleNode::Draw(VisibleFrame* frame)
 	surfaceinfo.LightMap = lightmap.NumMips != 0 ? &lightmap : nullptr;
 	surfaceinfo.FogMap = fogmap.NumMips != 0 ? &fogmap : nullptr;
 
+	// Lights that reach this surface, for the bump mapping in the renderer. The centre and
+	// radius come from the polygon itself so the query only sees lights that can matter, and
+	// it is skipped entirely unless this texture has a normal map and the feature is on.
+	if (frame->Device->PackNormalMaps && tex && !tex->BumpMipmaps.empty())
+	{
+		vec3 aabbMin = points[0];
+		vec3 aabbMax = points[0];
+		vec3 center(0.0f);
+		for (int j = 0; j < numverts; j++)
+		{
+			center += points[j];
+			aabbMin.x = std::min(aabbMin.x, points[j].x);
+			aabbMin.y = std::min(aabbMin.y, points[j].y);
+			aabbMin.z = std::min(aabbMin.z, points[j].z);
+			aabbMax.x = std::max(aabbMax.x, points[j].x);
+			aabbMax.y = std::max(aabbMax.y, points[j].y);
+			aabbMax.z = std::max(aabbMax.z, points[j].z);
+		}
+		center *= 1.0f / numverts;
+		float surfaceRadius = length(aabbMax - aabbMin) * 0.5f + 1.0f;
+
+		LightSystem::SurfaceLightSample samples[SurfaceInfo::MaxSurfaceLights];
+		int numLights = engine->Level->Light.CollectSurfaceLights(center, surfaceRadius, samples, SurfaceInfo::MaxSurfaceLights, (PolyFlags & PF_SpecialLit) != 0);
+		surfaceinfo.NumLights = numLights;
+		for (int j = 0; j < numLights; j++)
+		{
+			surfaceinfo.LightLocations[j] = samples[j].Location;
+			surfaceinfo.LightColors[j] = samples[j].Color;
+			surfaceinfo.LightInvRadiusSquared[j] = samples[j].InvRadiusSquared;
+		}
+	}
+
 	SurfaceFacet facet;
 	facet.MapCoords.Origin = Base;
 	facet.MapCoords.XAxis = UVec;

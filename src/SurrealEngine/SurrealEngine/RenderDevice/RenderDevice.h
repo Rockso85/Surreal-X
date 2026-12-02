@@ -86,6 +86,14 @@ struct SurfaceInfo
 	TextureInfo* MacroTexture = nullptr;
 	TextureInfo* DetailTexture = nullptr;
 	TextureInfo* FogMap = nullptr;
+
+	// Real lights reaching this surface, filled for level geometry so the renderer can
+	// shade bump maps per pixel. Empty for everything else.
+	enum { MaxSurfaceLights = 8 };
+	int NumLights = 0;
+	vec3 LightLocations[MaxSurfaceLights];
+	vec3 LightColors[MaxSurfaceLights];
+	float LightInvRadiusSquared[MaxSurfaceLights];
 };
 
 class OutputDevice
