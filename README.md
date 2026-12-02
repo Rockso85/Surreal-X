@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.1.12 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.1.13 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
@@ -35,7 +35,7 @@ of retail Store distribution — this is a Developer Mode homebrew package.
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.12.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.13.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -105,19 +105,11 @@ ambient, scale glow and light list the vertex light used are evaluated per pixel
 and items shade smoothly as they move through a room. Geometry without the maps keeps its
 original shading.
 
-Four rows control this: `Bump and height maps` (the pack as a whole), `Per-pixel lighting` (the
+Three rows control this: `Bump and height maps` (the pack as a whole), `Per-pixel lighting` (the
 level's lights, for both geometry and actors; off leaves the relief unshaded and actors on their
-vertex lighting), `Relief intensity` (0-100%) and `Tessellation`. They are saved as
-`SurrealConsole/DetailMaps`, `SurrealConsole/PerPixelLighting`, `SurrealConsole/ReliefIntensity`
-and `SurrealConsole/Tessellation`, so a pack can also be compared against the original look by
-switching the first row off.
-
-`Tessellation` (off by default) subdivides walls and floors near the camera and pushes every
-vertex out along the surface normal by the pack's height map, so the relief becomes real geometry
-with a silhouette. Nodes are split into triangles of roughly 24 pixels, the factor is capped at 8
-and fades out past 1600 units, and the displacement fades to zero at each surface's own UV edges
-- without that fade two surfaces meeting at an edge would be displaced differently and crack
-apart. It needs feature level 11_0; below that the row does nothing and the log says so.
+vertex lighting) and `Relief intensity` (0-100%). They are saved as `SurrealConsole/DetailMaps`,
+`SurrealConsole/PerPixelLighting` and `SurrealConsole/ReliefIntensity`, so a pack can also be
+compared against the original look by switching the first row off.
 
 ## Building from source
 

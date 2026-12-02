@@ -736,20 +736,25 @@ the same `ConsoleGamepad` interface backed by `Windows.Gaming.Input` (async init
     # desktop spike build (HWND window, no package)
     bash uwp/build.sh
 
-## Tessellation
+## Tessellation (withdrawn)
 
-Walls and floors can be split into real triangles and displaced by the height map, so the relief
-has a silhouette instead of only shading. The hull shader picks a factor from the projected edge
-length (about one triangle per 24 pixels, capped at 8) and drops to 1 past 1600 units, where the
-relief is invisible anyway. The domain shader interpolates the vertex output, takes one height
-sample and moves the vertex along the triangle's object-space normal, flipped towards the eye.
+A hull/domain shader pair split walls and floors near the camera into patches and displaced every
+vertex along the surface normal by the pack's height map, with the offset centred on the pack's mean
+height and faded to zero at each surface's own UV edges so neighbouring surfaces could not crack
+apart. The code is still in the renderer (`Scene.tesc`, `Scene.tese`, `DrawComplexSurface`),
+but nothing switches it on any more.
 
-Two things make it safe on BSP geometry. The displacement is centred on the pack's mean height,
-so flat areas do not move, and it fades to zero over the last 4% of the surface's own UV
-rectangle. Two surfaces that meet at an edge therefore both flatten out there instead of being
-pushed apart into a crack. The rectangle is computed per surface on the CPU and passed in the
-pack-light block, together with the height scale (1 to 4 world units over the slider) and the
-fade distance.
+It was withdrawn after the hardware results. With the row on, the level's walls stopped being drawn
+altogether: the skybox and a handful of surfaces survived, with black backfaces where the walls had
+been. Five attempts each removed a real defect - stage state leaking into the 2D pass, batches that
+never filled the pack-light block being marked tessellated, a domain shader reading the diffuse map
+instead of the height map at t5, a NaN normal on degenerate triangles, and missing near clipping
+while the scene rasterizer runs with depth clipping disabled - and each still left the level
+incomplete. Without any way to see the result while changing it, further guesses cost more than they
+were worth.
 
-It is off by default and needs feature level 11_0 (hull and domain shaders). A shader that fails
-to build is logged and leaves the flat path running rather than stopping the game.
+If it is picked up again, the safer shape is subdivision on the CPU while the surfaces are queued:
+no new pipeline stages, no state to leak between passes, and the height sample comes from the mip
+already loaded in memory. The cost is vertex count, so it needs a distance gate and a hard budget per
+frame.
+

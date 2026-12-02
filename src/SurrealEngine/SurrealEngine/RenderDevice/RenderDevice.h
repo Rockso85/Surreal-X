@@ -187,7 +187,10 @@ public:
 	bool PackHeightMaps = true;
 	bool PackPerPixel = true;		// shade bump maps from the level's lights
 	float PackRelief = 0.5f;		// 0..1, scales the parallax depth
-	bool PackTessellation = false;	// subdivide surfaces near the camera and displace them
+	bool PackTessellation = false;
+	// Tessellation is implemented (hull/domain shaders in Scene.tesc/tese) but the console row is
+	// gone: on hardware the patch draws produced nothing and the level's walls disappeared. Kept
+	// permanently off until there is a way to see the result while working on it.
 };
 
 class RenderDeviceTexture : public CanvasTexture
