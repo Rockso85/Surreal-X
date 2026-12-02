@@ -11,9 +11,10 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
-Not in this build: DDS and normal-mapped texture packs (see [Roadmap](#roadmap)), video playback,
-multiplayer, and any form of retail Store distribution — this is a Developer Mode homebrew
-package.
+Not in this build: normal and height map shading (the files are found and loaded, but the
+renderer still uses the game's baked lighting, so they do not change the picture yet — see
+[Roadmap](#roadmap)), video playback, multiplayer, and any form of retail Store distribution
+— this is a Developer Mode homebrew package.
 
 ## Requirements
 
@@ -73,6 +74,24 @@ difficulty), **Save game** (eight slots), **Load game**, **Settings**, **Quit to
 list scrolls when HUD scale leaves too few rows on screen, and closing it ignores the pad for a
 moment so the press that closed it does not fire in game.
 
+## Texture packs
+
+External texture packs are read from the game folder on the USB drive, using the layout the
+Unreal DirectX 11 renderer packs use:
+
+    E:\Unreal\Textures\<Package>\<Group>\<Name>.dds          base texture
+    E:\Unreal\Textures\<Package>\<Group>\<Name>.bump.dds     normal map
+    E:\Unreal\Textures\<Package>\<Group>\<Name>.height.dds   height map
+
+`Wall.BRIXK3` from `Ancient.utx` is therefore `Textures\Ancient\Wall\BRIXK3.dds`, exactly as the
+mod page describes. Base textures support DXT1/DXT3/DXT5, BC5, BC7 and uncompressed 32-bit
+DDS, with their mip chains; the override is resolved once per texture and logged as
+`Texture pack: <Package>.<Group>.<Name> <- <format> <w>x<h>, N mip(s)`.
+
+Bump and height maps are located and loaded next to the base texture, but nothing samples
+them yet: this renderer lights surfaces from the game's baked vertex colours and lightmaps,
+so a normal map has no lighting to perturb. Adding that shading is the next roadmap item.
+
 ## Building from source
 
 Needs Visual Studio 2022 Build Tools with MSVC 14.44, Windows SDK 10.0.26100 and Python 3 (the
@@ -109,9 +128,11 @@ requests, so the fork is distributed here instead.
 
 ## Roadmap
 
-**Next major work: DDS textures and normal maps.** The standard Unreal texture packages work, but
-the 4K DDS packs and bump maps that the community uses do not: there is no DDS loader, and
-`Texture.BumpMap` is never sampled. That is the single biggest visual improvement left.
+**Next major work: shade the normal and height maps.** DDS base textures now load (see
+[Texture packs](#texture-packs)), so HD packs work. The bump and height maps that ship beside
+them are found but unused: the scene shader is texture x vertex colour x lightmap, with no
+per-pixel lighting for a normal map to perturb. Next is a tangent frame plus per-pixel
+lighting (or at minimum parallax from the height map, which needs no lighting at all).
 
 After that, roughly in order: asynchronous map loading to cut the load screen short, autosave and
 suspend/resume handling, controller remapping and per-axis aim tuning, and loading custom maps
