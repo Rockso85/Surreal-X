@@ -1,0 +1,88 @@
+				struct VSOutput
+				{
+					float4 pos : SV_Position;
+					uint flags : PixelFlags;
+					float2 texCoord : PixelTexCoordOne;
+					float2 texCoord2 : PixelTexCoordTwo;
+					float2 texCoord3 : PixelTexCoordThree;
+					float2 texCoord4 : PixelTexCoordFour;
+					float4 color : PixelColor;
+					float3 viewPos : PixelViewPos;
+					float3 viewNormal : PixelViewNormal;
+					float3 objPos : PixelObjPos;
+					uint hitIndex : PixelHitIndex;
+					float nearClipDistance : SV_ClipDistance0;
+				};
+
+				cbuffer Uniforms
+				{
+					float4x4 ObjectToProjection;
+					float4x4 ObjectToView;
+					float4 NearClip;
+					uint HitIndex;
+					uint Padding1, Padding2, Padding3;
+				}
+
+				cbuffer PackLights : register(b1)
+				{
+					float4 PackParams;
+					float4 PackAmbient;
+					float4 PackLightPos[8];
+					float4 PackLightColor[8];
+					float4 UvBounds;
+					float4 TessParams;
+				}
+
+				SamplerState samplerTexHeight;
+				Texture2D texHeight;
+
+				struct PatchData
+				{
+					float edges[3] : SV_TessFactor;
+					float inside : SV_InsideTessFactor;
+				};
+
+				[domain("tri")]
+				VSOutput main(PatchData data, float3 bary : SV_DomainLocation, const OutputPatch<VSOutput, 3> patch)
+				{
+					VSOutput output;
+					output.pos = patch[0].pos * bary.x + patch[1].pos * bary.y + patch[2].pos * bary.z;
+					output.flags = patch[0].flags;
+					output.texCoord = patch[0].texCoord * bary.x + patch[1].texCoord * bary.y + patch[2].texCoord * bary.z;
+					output.texCoord2 = patch[0].texCoord2 * bary.x + patch[1].texCoord2 * bary.y + patch[2].texCoord2 * bary.z;
+					output.texCoord3 = patch[0].texCoord3 * bary.x + patch[1].texCoord3 * bary.y + patch[2].texCoord3 * bary.z;
+					output.texCoord4 = patch[0].texCoord4 * bary.x + patch[1].texCoord4 * bary.y + patch[2].texCoord4 * bary.z;
+					output.color = patch[0].color * bary.x + patch[1].color * bary.y + patch[2].color * bary.z;
+					output.viewPos = patch[0].viewPos * bary.x + patch[1].viewPos * bary.y + patch[2].viewPos * bary.z;
+					output.viewNormal = patch[0].viewNormal * bary.x + patch[1].viewNormal * bary.y + patch[2].viewNormal * bary.z;
+					output.hitIndex = patch[0].hitIndex;
+					output.nearClipDistance = patch[0].nearClipDistance * bary.x + patch[1].nearClipDistance * bary.y + patch[2].nearClipDistance * bary.z;
+
+					float3 objPos = patch[0].objPos * bary.x + patch[1].objPos * bary.y + patch[2].objPos * bary.z;
+
+					// Height map, centred on the pack's mean so flat areas stay where they are, times a
+					// fade that reaches zero at the surface's own UV edges. Without the fade, two
+					// surfaces meeting at an edge would be displaced differently and crack apart.
+					float height = saturate((texHeight.SampleLevel(samplerTexHeight, output.texCoord, 0).r - 0.2) * 1.7) - 0.52;
+					float2 edgeDistance = min(output.texCoord - UvBounds.xy, UvBounds.zw - output.texCoord);
+					float2 fadeWidth = max((UvBounds.zw - UvBounds.xy) * 0.04, 1e-4);
+					float fade = saturate(min(edgeDistance.x / fadeWidth.x, edgeDistance.y / fadeWidth.y));
+
+					// Object space normal of this triangle, flipped towards the eye so the relief is
+					// raised rather than pushed in.
+					float3 p0 = patch[0].objPos;
+					float3 p1 = patch[1].objPos;
+					float3 p2 = patch[2].objPos;
+					float3 normal = normalize(cross(p1 - p0, p2 - p0));
+					float3 centre = patch[0].viewPos + patch[1].viewPos + patch[2].viewPos;
+					if (dot(mul((float3x3)ObjectToView, normal), centre) > 0.0)
+						normal = -normal;
+
+					float3 displaced = objPos + normal * (height * fade * TessParams.z);
+					float4 viewPosition = mul(ObjectToView, float4(displaced, 1.0));
+					output.objPos = displaced;
+					output.viewPos = viewPosition.xyz;
+					output.pos = mul(ObjectToProjection, float4(displaced, 1.0));
+					output.nearClipDistance = dot(NearClip, viewPosition);
+					return output;
+				}

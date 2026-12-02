@@ -187,6 +187,7 @@ public:
 	bool PackHeightMaps = true;
 	bool PackPerPixel = true;		// shade bump maps from the level's lights
 	float PackRelief = 0.5f;		// 0..1, scales the parallax depth
+	bool PackTessellation = false;	// subdivide surfaces near the camera and displace them
 };
 
 class RenderDeviceTexture : public CanvasTexture

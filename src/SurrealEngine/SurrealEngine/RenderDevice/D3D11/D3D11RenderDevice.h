@@ -47,6 +47,8 @@ struct D3D11PackLightBlock
 	vec4 Ambient;		// rgb = ambient colour, a = scale glow (actor lighting)
 	vec4 Position[8];	// xyz = light position in view space, w = 1 / radius^2
 	vec4 Color[8];
+	vec4 UvBounds;		// xy = min diffuse UV of the surface, zw = max (tessellation edge fade)
+	vec4 Tess;			// x = tessellate this batch, y = max factor, z = height in world units, w = fade distance
 };
 
 struct D3D11PresentPushConstants
@@ -180,6 +182,8 @@ public:
 		ComPtr<ID3D11PixelShader> PixelShader;
 		ComPtr<ID3D11PixelShader> PixelShaderAlphaTest;
 		ComPtr<ID3D11PixelShader> PixelShaderDepthClear;
+		ComPtr<ID3D11HullShader> HullShader;
+		ComPtr<ID3D11DomainShader> DomainShader;
 		ComPtr<ID3D11SamplerState> Samplers[16];
 		ScenePipelineState Pipelines[33];
 		ScenePipelineState TilePipelines[33];
@@ -352,6 +356,8 @@ private:
 	ScenePipelineState* GetPipeline(uint32_t PolyFlags, bool tile);
 
 	void CreateVertexShader(ComPtr<ID3D11VertexShader>& outShader, const std::string& shaderName, ComPtr<ID3D11InputLayout>& outInputLayout, const std::string& inputLayoutName, const std::vector<D3D11_INPUT_ELEMENT_DESC>& elements, const std::string& filename, const std::vector<std::string> defines = {});
+	void CreateTessellationShaders();
+	void ClearTessellationStages();
 	void CreatePixelShader(ComPtr<ID3D11PixelShader>& outShader, const std::string& shaderName, const std::string& filename, const std::vector<std::string> defines = {});
 	std::vector<uint8_t> CompileHlsl(const std::string& filename, const std::string& shadertype, const std::vector<std::string> defines = {});
 

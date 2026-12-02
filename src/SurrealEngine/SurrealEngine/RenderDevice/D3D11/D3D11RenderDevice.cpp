@@ -849,6 +849,45 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 	}
 }
 
+void D3D11RenderDevice::CreateTessellationShaders()
+{
+	// Hull and domain shaders need feature level 11_0. Anything lower keeps the flat path and
+	// the console row simply has no effect.
+	if (FeatureLevel < D3D_FEATURE_LEVEL_11_0)
+	{
+		LogMessage("D3D11Drv: tessellation unavailable (feature level below 11_0)");
+		return;
+	}
+
+	std::vector<uint8_t> hullBytecode;
+	std::vector<uint8_t> domainBytecode;
+	try
+	{
+		hullBytecode = CompileHlsl("shaders/Scene.tesc", "hs");
+		domainBytecode = CompileHlsl("shaders/Scene.tese", "ds");
+	}
+	catch (const std::exception& e)
+	{
+		// A shader error must not stop the game from starting; the pack just stays flat.
+		LogMessage(std::string("D3D11Drv: tessellation shaders failed to build: ") + e.what());
+		return;
+	}
+
+	HRESULT result = Device->CreateHullShader(hullBytecode.data(), hullBytecode.size(), nullptr, ScenePass.HullShader.TypedInitPtr());
+	ThrowIfFailed(result, "CreateHullShader(ScenePass.HullShader) failed");
+	SetDebugName(ScenePass.HullShader, "ScenePass.HullShader");
+
+	result = Device->CreateDomainShader(domainBytecode.data(), domainBytecode.size(), nullptr, ScenePass.DomainShader.TypedInitPtr());
+	ThrowIfFailed(result, "CreateDomainShader(ScenePass.DomainShader) failed");
+	SetDebugName(ScenePass.DomainShader, "ScenePass.DomainShader");
+}
+
+void D3D11RenderDevice::ClearTessellationStages()
+{
+	Context->HSSetShader(nullptr, nullptr, 0);
+	Context->DSSetShader(nullptr, nullptr, 0);
+}
+
 void D3D11RenderDevice::CreateScenePass()
 {
 	std::vector<D3D11_INPUT_ELEMENT_DESC> elements =
@@ -867,6 +906,8 @@ void D3D11RenderDevice::CreateScenePass()
 	CreatePixelShader(ScenePass.PixelShader, "ScenePass.PixelShader", "shaders/Scene.frag");
 	CreatePixelShader(ScenePass.PixelShaderAlphaTest, "ScenePass.PixelShaderAlphaTest", "shaders/Scene.frag", { "ALPHATEST" });
 	CreatePixelShader(ScenePass.PixelShaderDepthClear, "ScenePass.PixelShaderDepthClear", "shaders/Scene.frag", { "DEPTHCLEAR" });
+
+	CreateTessellationShaders();
 
 	CreateSceneSamplers();
 
@@ -1820,6 +1861,7 @@ void D3D11RenderDevice::Unlock(bool Blit)
 		Context->IASetVertexBuffers(0, 1, vertexBuffers, &stride, &offset);
 		Context->IASetInputLayout(PresentPass.PPStepLayout);
 		Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		ClearTessellationStages();
 		Context->VSSetShader(PresentPass.PPStep, nullptr, 0);
 		Context->RSSetState(PresentPass.RasterizerState);
 		Context->PSSetShader(PresentPass.Present[presentShader], nullptr, 0);
@@ -1887,7 +1929,8 @@ void D3D11RenderDevice::Unlock(bool Blit)
 			Context->IASetVertexBuffers(0, 1, vertexBuffers, &stride, &offset);
 			Context->IASetInputLayout(PresentPass.PPStepLayout);
 			Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-			Context->VSSetShader(PresentPass.PPStep, nullptr, 0);
+			ClearTessellationStages();
+		Context->VSSetShader(PresentPass.PPStep, nullptr, 0);
 			Context->RSSetState(PresentPass.RasterizerState);
 			Context->PSSetShader(PresentPass.HitResolve, nullptr, 0);
 			Context->PSSetShaderResources(0, 1, srvs);
@@ -2053,8 +2096,31 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 		info.packlights.Position[i] = vec4(viewPos.x, viewPos.y, viewPos.z, Surface.LightInvRadiusSquared[i]);
 		info.packlights.Color[i] = vec4(Surface.LightColors[i], 1.0f);
 	}
-	info.editorcolor = nullptr;
+	// Tessellation needs the surface's own UV rectangle: the displacement fades to zero at
+	// its edges, otherwise neighbouring surfaces would open cracks along every seam.
+	info.packlights.UvBounds = vec4(0.0f, 0.0f, 1.0f, 1.0f);
+	info.packlights.Tess = vec4(0.0f);
+	if (PackTessellation && info.heightmap != nulltex && Facet.VertexCount >= 3)
+	{
+		vec3 xaxis = Facet.MapCoords.XAxis;
+		vec3 yaxis = Facet.MapCoords.YAxis;
+		float UPan = dot(xaxis, Facet.MapCoords.Origin) + info.tex->PanX;
+		float VPan = dot(yaxis, Facet.MapCoords.Origin) + info.tex->PanY;
+		float umin = 1e30f, umax = -1e30f, vmin = 1e30f, vmax = -1e30f;
+		for (uint32_t i = 0; i < Facet.VertexCount; i++)
+		{
+			float u = (dot(xaxis, Facet.Vertices[i]) - UPan) * info.tex->UMult;
+			float v = (dot(yaxis, Facet.Vertices[i]) - VPan) * info.tex->VMult;
+			if (u < umin) umin = u;
+			if (u > umax) umax = u;
+			if (v < vmin) vmin = v;
+			if (v > vmax) vmax = v;
+		}
+		info.packlights.UvBounds = vec4(umin, vmin, umax, vmax);
+		info.packlights.Tess = vec4(1.0f, 8.0f, 1.0f + 3.0f * PackRelief, 1600.0f);
+	}
 
+	info.editorcolor = nullptr;
 	if (Surface.DetailTexture && Surface.FogMap) info.detailtex = nulltex;
 
 	if (info.fogmap != nulltex)
@@ -2668,6 +2734,7 @@ void D3D11RenderDevice::ReadPixels(TextureColor* Pixels)
 		Context->IASetVertexBuffers(0, 1, vertexBuffers, &stride, &offset);
 		Context->IASetInputLayout(PresentPass.PPStepLayout);
 		Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		ClearTessellationStages();
 		Context->VSSetShader(PresentPass.PPStep, nullptr, 0);
 		Context->RSSetState(PresentPass.RasterizerState);
 		Context->PSSetShader(PresentPass.Present[presentShader], nullptr, 0);
@@ -2900,10 +2967,28 @@ void D3D11RenderDevice::DrawEntry(const DrawBatchEntry& entry)
 	Context->PSSetConstantBuffers(1, 1, packLightBuffers);
 	Context->PSSetShader(entry.Pipeline->PixelShader, nullptr, 0);
 
+	bool tessellating = entry.PackLights.Tess.x > 0.5f && ScenePass.HullShader && ScenePass.DomainShader;
+	if (tessellating)
+	{
+		Context->HSSetShader(ScenePass.HullShader, nullptr, 0);
+		Context->DSSetShader(ScenePass.DomainShader, nullptr, 0);
+		Context->DSSetShaderResources(0, 6, views);
+		Context->DSSetSamplers(0, 6, samplers);
+		ID3D11Buffer* sceneConstants[1] = { ScenePass.ConstantBuffer.get() };
+		Context->DSSetConstantBuffers(0, 1, sceneConstants);
+		Context->DSSetConstantBuffers(1, 1, packLightBuffers);
+		ID3D11Buffer* hullConstants[2] = { ScenePass.ConstantBuffer.get(), ScenePass.PackLightBuffer.get() };
+		Context->HSSetConstantBuffers(0, 2, hullConstants);
+	}
+	else
+	{
+		Context->HSSetShader(nullptr, nullptr, 0);
+		Context->DSSetShader(nullptr, nullptr, 0);
+	}
 	Context->OMSetBlendState(entry.Pipeline->BlendState, entry.BlendConstants, 0xffffffff);
 	Context->OMSetDepthStencilState(entry.Pipeline->DepthStencilState, StencilRef);
 
-	Context->IASetPrimitiveTopology(entry.Pipeline->PrimitiveTopology);
+	Context->IASetPrimitiveTopology(tessellating ? D3D11_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST : entry.Pipeline->PrimitiveTopology);
 
 	Context->RSSetState(entry.Pipeline->RasterizerState[SceneBuffers.Multisample > 1]);
 
