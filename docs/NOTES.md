@@ -36,13 +36,17 @@ polygons have no tangents and the engine keeps no per-pixel normal, and the deri
 stable inside a polygon. The normal is flipped to face the camera because winding differs between
 polygons, then the frame is re-orthonormalised with `cross`.
 
-- Height: an eight step occlusion march along the view ray in tangent space, with the hit depth
-  refined between the last two samples. Heights are stretched from the pack's 0.2..0.75 range to
+- Height: offset mapping. One height sample is shifted along the view ray by its distance from the
+  surface average, so brick faces and mortar move opposite ways and the texture as a whole stays
+  where it was. An eight step occlusion march came first; its last step compared against zero,
+  so it always found a hit and the low parts of the map (the mortar) slid by almost the full depth
+  while the bricks stayed put, which read as the wall warping the moment the slider left zero.
+  One sample is also far cheaper than eight, which is what made 1.1.4 run at a frame per second. Heights are stretched from the pack's 0.2..0.75 range to
   0..1 first; the ray enters at the surface (depth 0) and walks down to the base while the UV
   follows the view direction, and the first step where the height field rises above the ray is
   the visible texel. Only recessed texels move, which is what reads as depth. The depth is a few
-  percent of the texture (0.002..0.032 UV from the `Relief intensity` slider, default 0.5 ->
-  0.017) and fades out past 2500 view units.
+  percent of the texture (0.1%..1.2% UV from `Relief intensity`, quadratic so the bottom of the
+  range is nearly invisible, default 50% -> 0.38%) and fades out past 2500 view units.
 
   Three earlier versions were rejected. A single offset of at most 0.02 UV was invisible. A six
   step march without refinement quantised almost every pixel to the same step (the data clusters
@@ -63,7 +67,7 @@ polygons, then the frame is re-orthonormalised with `cross`.
   direction built from the eye vector is view dependent, so it reads as a specular highlight
   sliding over the wall rather than as relief, and most Unreal lighting is baked into the
   lightmap, so the fallback covered most surfaces. The ratio against the unperturbed normal is
-  clamped to 0.85..1.25 and blended by `Relief intensity * 0.8`, so the slider is the strength
+  clamped to 0.85..1.25 and blended by `Relief intensity squared * 0.6`, so the slider is the strength
   of the whole effect and 0% leaves the surface exactly as vanilla. A fixed tangent-space light
   was tried as a fallback for surfaces with no light actor in range (the pack maps are gentle, so
   the shading otherwise only shows near real lights); it painted false relief over walls lit

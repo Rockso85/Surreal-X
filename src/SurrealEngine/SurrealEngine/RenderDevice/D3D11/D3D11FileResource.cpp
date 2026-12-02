@@ -197,40 +197,22 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					packFrame(input.viewPos, uv, tangent, bitangent, viewNormal);
 
 				// At 0% the pack must be invisible: no march at all, the wall is vanilla.
+				// Offset mapping: one height sample, shifted along the view ray by how far the
+				// texel sits from the surface average. The occlusion march this replaces always
+				// found a hit (its last step compares against zero), so the low parts of the map -
+				// the mortar - slid by almost the full depth while the bricks stayed put, and the
+				// whole texture appeared to swim as soon as the slider left zero.
 				if (hasHeight && PackParams.y > 0.001)
 				{
-					// Occlusion march along the view ray in tangent space. The ray starts at the
-					// surface (height 1) and walks down to the base while the UV follows the view
-					// direction; the first step where the height field rises above the ray is the
-					// visible texel. The hit depth is centred on the mean height, so flat areas
-					// stay put instead of the whole texture sliding outwards.
 					float3 eyeTangent = float3(dot(toEye, tangent), dot(toEye, bitangent), dot(toEye, viewNormal));
 					float reliefScale = PackParams.z;
 					float2 depthDir = (eyeTangent.xy / max(eyeTangent.z, 0.3)) * reliefScale;
-					depthDir *= saturate(1.0 - input.pos.w / 2500.0);	// fade out at range, it only shimmers there
 					float depthLength = length(depthDir);
 					if (depthLength > reliefScale)
-						depthDir *= reliefScale / depthLength;
-
-					const int numSteps = 8;
-					float stepSize = 1.0 / (float)numSteps;
-					float prevDiff = packHeight(uv, uvDx, uvDy) - 1.0;
-					float hitDepth = 0.5;
-					for (int i = 1; i <= numSteps; i++)
-					{
-						float rayDepth = i * stepSize;
-						float2 sampleUV = uv + depthDir * rayDepth;
-						float diff = packHeight(sampleUV, uvDx, uvDy) - (1.0 - rayDepth);
-						if (diff >= 0.0)
-						{
-							// Refine between the last two samples so the displacement is continuous.
-							float t = prevDiff / max(prevDiff - diff, 1e-4);
-							hitDepth = rayDepth - stepSize * (1.0 - t);
-							break;
-						}
-						prevDiff = diff;
-					}
-					uv += depthDir * hitDepth;	// the mortar (height 0) stays put, raised texels move
+						depthDir *= reliefScale / max(depthLength, 1e-5);
+					depthDir *= saturate(1.0 - input.pos.w / 2500.0);	// fade out at range, it only shimmers there
+					float height = packHeight(uv, uvDx, uvDy);
+					uv += depthDir * (height - 0.5) * 2.0;
 				}
 
 				output.outColor = darkClamp(tex.SampleGrad(samplerTex, uv, uvDx, uvDy)) * input.color;
@@ -279,7 +261,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 					// The slider is the strength of the whole effect: at 0% the surface is exactly as
 					// vanilla, and only real lights bend the relief above that.
-					float reliefStrength = saturate(PackParams.y) * 0.8;
+					float reliefStrength = saturate(PackParams.y * PackParams.y) * 0.6;
 					output.outColor.rgb *= lerp(1.0, clamp(shade, 0.85, 1.25), reliefStrength);
 				}
 
