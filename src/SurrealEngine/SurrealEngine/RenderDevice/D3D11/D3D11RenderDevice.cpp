@@ -1840,6 +1840,8 @@ void D3D11RenderDevice::Unlock(bool Blit)
 		Batch.Lightmap = nullptr;
 		Batch.Detailtex = nullptr;
 		Batch.Macrotex = nullptr;
+		Batch.Bumpmap = nullptr;
+		Batch.Heightmap = nullptr;
 		Batch.SceneIndexStart = 0;
 
 		UpdateLODBias();
@@ -1983,6 +1985,33 @@ void D3D11RenderDevice::SetHitLocation()
 	Context->UpdateSubresource(ScenePass.ConstantBuffer, 0, nullptr, &SceneConstants, 0, 0);
 }
 
+
+D3D11CachedTexture* D3D11RenderDevice::GetPackTexture(TextureInfo* base, bool bump)
+{
+	UTexture* tex = base ? base->Texture : nullptr;
+	if (!tex)
+		return nulltex;
+
+	Array<UnrealMipmap>& mipmaps = bump ? tex->BumpMipmaps : tex->HeightMipmaps;
+	if (mipmaps.empty())
+		return nulltex;
+
+	// Reuse the normal upload path by describing the pack image with a TextureInfo of
+	// its own. The high bit keeps these ids apart from real engine texture cache ids.
+	TextureInfo info;
+	info.CacheID = (((uint64_t)(uintptr_t)tex) << 1 | (bump ? 1 : 0)) | 0x8000000000000000ull;
+	info.Texture = nullptr;
+	info.UScale = base->UScale;
+	info.VScale = base->VScale;
+	info.Pan = base->Pan;
+	info.Format = bump ? tex->BumpFormat : tex->HeightFormat;
+	info.USize = bump ? tex->BumpSizeU : tex->HeightSizeU;
+	info.VSize = bump ? tex->BumpSizeV : tex->HeightSizeV;
+	info.NumMips = (int)mipmaps.size();
+	info.Mips = mipmaps.data();
+	return Textures->GetTexture(&info, false);
+}
+
 void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& Facet)
 {
 	uint32_t PolyFlags = ApplyPrecedenceRules(Surface.PolyFlags);
@@ -1995,6 +2024,8 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 	info.detailtex = Textures->GetTexture(Surface.DetailTexture, false);
 	info.fogmap = (Surface.FogMap && Surface.FogMap->NumMips > 0 && !Surface.FogMap->Mips[0].Data.empty()) ?
 		Textures->GetTexture(Surface.FogMap, false) : nulltex;
+	info.bumpmap = GetPackTexture(Surface.Texture, true);
+	info.heightmap = GetPackTexture(Surface.Texture, false);
 	info.editorcolor = nullptr;
 
 	if (Surface.DetailTexture && Surface.FogMap) info.detailtex = nulltex;
@@ -2021,6 +2052,8 @@ void D3D11RenderDevice::DrawComplexSurfaceFaces(const ComplexSurfaceInfo& info)
 	if (info.detailtex != nulltex && info.fogmap == nulltex) flags |= 4;
 	if (info.fogmap != nulltex) flags |= 8;
 	if (LightMode == 1) flags |= 64;
+	if (info.bumpmap != nulltex) flags |= 128;
+	if (info.heightmap != nulltex) flags |= 256;
 
 	vec3 xaxis = info.facet->MapCoords.XAxis;
 	vec3 yaxis = info.facet->MapCoords.YAxis;
@@ -2750,20 +2783,24 @@ void D3D11RenderDevice::DrawEntry(const DrawBatchEntry& entry)
 {
 	size_t icount = entry.SceneIndexEnd - entry.SceneIndexStart;
 
-	ID3D11ShaderResourceView* views[4] =
+	ID3D11ShaderResourceView* views[6] =
 	{
 		entry.Tex->View,
 		entry.Lightmap->View,
 		entry.Macrotex->View,
-		entry.Detailtex->View
+		entry.Detailtex->View,
+		(entry.Bumpmap ? entry.Bumpmap : nulltex)->View,
+		(entry.Heightmap ? entry.Heightmap : nulltex)->View
 	};
 
-	ID3D11SamplerState* samplers[4] =
+	ID3D11SamplerState* samplers[6] =
 	{
 		ScenePass.Samplers[entry.TexSamplerMode],
 		ScenePass.Samplers[0],
 		ScenePass.Samplers[entry.MacrotexSamplerMode],
-		ScenePass.Samplers[entry.DetailtexSamplerMode]
+		ScenePass.Samplers[entry.DetailtexSamplerMode],
+		ScenePass.Samplers[0],
+		ScenePass.Samplers[0]
 	};
 
 	if (SceneViewport.MinDepth != entry.Pipeline->MinDepth || SceneViewport.MaxDepth != entry.Pipeline->MaxDepth)
@@ -2773,8 +2810,8 @@ void D3D11RenderDevice::DrawEntry(const DrawBatchEntry& entry)
 		Context->RSSetViewports(1, &SceneViewport);
 	}
 
-	Context->PSSetSamplers(0, 4, samplers);
-	Context->PSSetShaderResources(0, 4, views);
+	Context->PSSetSamplers(0, 6, samplers);
+	Context->PSSetShaderResources(0, 6, views);
 	Context->PSSetShader(entry.Pipeline->PixelShader, nullptr, 0);
 
 	Context->OMSetBlendState(entry.Pipeline->BlendState, entry.BlendConstants, 0xffffffff);
