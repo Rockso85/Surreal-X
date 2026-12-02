@@ -455,6 +455,7 @@ inline void D3D11RenderDevice::SetDescriptorSet(uint32_t PolyFlags, D3D11CachedT
 		Batch.MacrotexSamplerMode = 0;
 		Batch.Bumpmap = nullptr;
 		Batch.Heightmap = nullptr;
+		Batch.PackLights = D3D11PackLightBlock();
 	}
 }
 
