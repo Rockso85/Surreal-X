@@ -29,6 +29,7 @@ struct D3D11SceneVertex
 	vec2 TexCoord3;
 	vec2 TexCoord4;
 	vec4 Color;
+	vec3 Normal;
 };
 
 struct D3D11ScenePushConstants
@@ -42,7 +43,8 @@ struct D3D11ScenePushConstants
 
 struct D3D11PackLightBlock
 {
-	vec4 Count;
+	vec4 Params;		// x = lights, y = mode, z = relief scale, w = per-pixel lighting
+	vec4 Ambient;		// rgb = ambient colour, a = scale glow (actor lighting)
 	vec4 Position[8];	// xyz = light position in view space, w = 1 / radius^2
 	vec4 Color[8];
 };
@@ -98,6 +100,8 @@ public:
 	void PrecacheTexture(TextureInfo& Info, uint32_t PolyFlags) override;
 	bool SupportsTextureFormat(TextureFormat Format) override;
 	void UpdateTextureRect(TextureInfo& Info, int U, int V, int UL, int VL) override;
+	void SetPackLighting(const vec3& ambient, float scaleGlow, const vec3* locations, const vec3* colors, const float* invRadiusSquared, int count) override;
+	void ClearPackLighting() override;
 
 	void SetHitLocation();
 
@@ -206,6 +210,8 @@ public:
 		float BlendConstants[4] = {};
 	} Batch;
 	std::vector<DrawBatchEntry> QueuedBatches;
+	bool ActorLightsValid = false;
+	D3D11PackLightBlock ActorPackLights;
 	D3D11CachedTexture* nulltex = nullptr;
 
 	D3D11SceneVertex* SceneVertices = nullptr;

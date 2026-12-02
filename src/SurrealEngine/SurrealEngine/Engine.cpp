@@ -202,6 +202,10 @@ void Engine::Run()
 	// Texture pack maps: our own switch, because the pack is applied by this port and not by
 	// the game. On by default so a pack looks as intended out of the box.
 	consoleSurfaceDetail = IniBool("SurrealConsole", "DetailMaps", true);
+	consolePerPixel = IniBool("SurrealConsole", "PerPixelLighting", true);
+	consoleRelief = atoi(packages->GetIniValue("user", "SurrealConsole", "ReliefIntensity", "50").c_str()) * 0.01f;
+	if (!(consoleRelief >= 0.0f && consoleRelief <= 1.0f))
+		consoleRelief = 0.5f;
 	consoleCrosshairStyle = atoi(packages->GetIniValue("user", "SurrealConsole", "CrosshairStyle", "0").c_str());
 	if (consoleCrosshairStyle < 0 || consoleCrosshairStyle > 5)
 		consoleCrosshairStyle = 0;
@@ -232,6 +236,8 @@ void Engine::Run()
 	{
 		device->PackNormalMaps = consoleSurfaceDetail;
 		device->PackHeightMaps = consoleSurfaceDetail;
+		device->PackPerPixel = consolePerPixel;
+		device->PackRelief = consoleRelief;
 	}
 
 	if (engine->LaunchInfo.ue1Version > 219 && !client->StartupFullscreen)
@@ -2568,9 +2574,11 @@ namespace
 			AutoSwitch = 8,
 			Crosshair = 9,
 			SurfaceDetail = 10,
-			MusicVolume = 11,
-			SoundVolume = 12,
-			Back = 13
+			PerPixelLighting = 11,
+			ReliefIntensity = 12,
+			MusicVolume = 13,
+			SoundVolume = 14,
+			Back = 15
 	};
 
 	// Fixed number of writable slots; the load page lists only the ones that exist.
@@ -2653,9 +2661,11 @@ void Engine::BuildConsoleOverlayPage()
 		addItem("Crosshair: " + OnOff(consoleCrosshair), 9);
 		// Texture pack maps, as one switch: they only do anything where a pack supplies them.
 		addItem("Bump and height maps: " + OnOff(consoleSurfaceDetail), 10);
-		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 11);
-		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 12);
-		addItem("Back", 13);
+		addItem("Per-pixel lighting: " + OnOff(consolePerPixel), 11);
+		addItem("Relief intensity: " + Percent(consoleRelief), 12);
+		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 13);
+		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 14);
+		addItem("Back", 15);
 	}
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save)
 	{
@@ -2799,6 +2809,14 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			ApplySurfaceDetail(step > 0.0f);
 			BuildConsoleOverlayPage();
 			break;
+		case ConsoleOverlaySetting::PerPixelLighting:
+			ApplyPerPixelLighting(step > 0.0f);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::ReliefIntensity:
+			ApplyReliefIntensity(consoleRelief + step * 0.05f);
+			BuildConsoleOverlayPage();
+			break;
 		case ConsoleOverlaySetting::MusicVolume:
 			ApplyMusicVolume(consoleMenuMusicVolume + (int)(step * 26.0f));
 			BuildConsoleOverlayPage();
@@ -2837,6 +2855,10 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			break;
 		case ConsoleOverlaySetting::SurfaceDetail:
 			ApplySurfaceDetail(!consoleSurfaceDetail);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::PerPixelLighting:
+			ApplyPerPixelLighting(!consolePerPixel);
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::Back:
@@ -3287,6 +3309,28 @@ void Engine::ApplyAutoSwitch(bool enabled)
 	packages->SetIniValue("user", "SurrealConsole", "AutoSwitch", enabled ? "True" : "False");
 }
 
+
+
+void Engine::ApplyPerPixelLighting(bool enabled)
+{
+	consolePerPixel = enabled;
+	if (window && window->GetRenderDevice())
+		window->GetRenderDevice()->PackPerPixel = enabled;
+	packages->SetIniValue("user", "SurrealConsole", "PerPixelLighting", enabled ? "True" : "False");
+	LogMessage(std::string("Console menu: per-pixel lighting ") + (enabled ? "on" : "off"));
+}
+
+void Engine::ApplyReliefIntensity(float value)
+{
+	if (value < 0.0f) value = 0.0f;
+	if (value > 1.0f) value = 1.0f;
+	consoleRelief = value;
+	if (window && window->GetRenderDevice())
+		window->GetRenderDevice()->PackRelief = value;
+	// Whole percent in the ini: std::to_string on a float follows the C locale.
+	packages->SetIniValue("user", "SurrealConsole", "ReliefIntensity", std::to_string((int)(value * 100.0f + 0.5f)));
+	LogMessage("Console menu: relief intensity " + std::to_string((int)(value * 100.0f + 0.5f)) + "%");
+}
 
 void Engine::ApplySurfaceDetail(bool enabled)
 {

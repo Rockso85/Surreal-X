@@ -13,6 +13,27 @@
 #include "Packages/Engine/Resources/Mesh/USkeletalMesh.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
 
+static void SetActorPackLighting(VisibleFrame* frame, const VertexLight& vertexLight)
+{
+	if (!frame->Device->PackPerPixel)
+	{
+		frame->Device->ClearPackLighting();
+		return;
+	}
+
+	vec3 locations[VertexLight::MaxLights];
+	vec3 colors[VertexLight::MaxLights];
+	float invRadiusSquared[VertexLight::MaxLights];
+	for (int i = 0; i < vertexLight.NumLights; i++)
+	{
+		locations[i] = vertexLight.Lights[i].Location;
+		colors[i] = vertexLight.Lights[i].Color;
+		invRadiusSquared[i] = vertexLight.Lights[i].InvRadiusSquared;
+	}
+
+	frame->Device->SetPackLighting(vertexLight.AmbientColor, vertexLight.ScaleGlow, locations, colors, invRadiusSquared, vertexLight.NumLights);
+}
+
 bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, bool wireframe, bool translucentPass)
 {
 	UMesh* mesh = actor->Mesh();
@@ -226,11 +247,13 @@ bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, UActor* lightLoca
 		for (int i = 0; i < 3; i++)
 		{
 			vertices[i].Light = vertexLight.GetVertexLight(vertices[i].Point, normals[i], !!(renderflags & PF_Unlit), !!(renderflags & PF_TwoSided));
+			vertices[i].Normal = normals[i];
 			vertices[i].Fog = vertexLight.GetVertexFog(vertices[i].Point);
 		}
 
 		renderflags |= PF_RenderFog;
 
+		SetActorPackLighting(frame, vertexLight);
 		frame->Device->DrawGouraudPolygon(texinfo, vertices, 3, renderflags);
 	}
 	return needTranslucentPass;
@@ -545,11 +568,13 @@ bool VisibleMesh::DrawLodMeshFace(VisibleFrame* frame, UActor* actor, UActor* li
 		for (int i = 0; i < 3; i++)
 		{
 			vertices[i].Light = vertexLight.GetVertexLight(vertices[i].Point, normals[i], !!(renderflags & PF_Unlit), !!(renderflags & PF_TwoSided));
+			vertices[i].Normal = normals[i];
 			vertices[i].Fog = vertexLight.GetVertexFog(vertices[i].Point);
 		}
 
 		renderflags |= PF_RenderFog;
 
+		SetActorPackLighting(frame, vertexLight);
 		frame->Device->DrawGouraudPolygon(texinfo, vertices, 3, renderflags);
 	}
 
@@ -784,11 +809,13 @@ bool VisibleMesh::DrawMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLo
 		for (int i = 0; i < 3; i++)
 		{
 			vertices[i].Light = vertexLight.GetVertexLight(vertices[i].Point, normals[i], !!(renderflags & PF_Unlit), !!(renderflags & PF_TwoSided));
+			vertices[i].Normal = normals[i];
 			vertices[i].Fog = vertexLight.GetVertexFog(vertices[i].Point);
 		}
 
 		renderflags |= PF_RenderFog;
 
+		SetActorPackLighting(frame, vertexLight);
 		frame->Device->DrawGouraudPolygon(texinfo, vertices, 3, renderflags);
 	}
 	return needTranslucentPass;
@@ -1055,11 +1082,13 @@ bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* 
 		for (int i = 0; i < 3; i++)
 		{
 			vertices[i].Light = vertexLight.GetVertexLight(vertices[i].Point, normals[i], !!(renderflags & PF_Unlit), !!(renderflags & PF_TwoSided));
+			vertices[i].Normal = normals[i];
 			vertices[i].Fog = vertexLight.GetVertexFog(vertices[i].Point);
 		}
 
 		renderflags |= PF_RenderFog;
 
+		SetActorPackLighting(frame, vertexLight);
 		frame->Device->DrawGouraudPolygon(texinfo, vertices, 3, renderflags);
 	}
 

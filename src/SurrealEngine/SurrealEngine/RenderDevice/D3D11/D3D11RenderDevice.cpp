@@ -859,7 +859,8 @@ void D3D11RenderDevice::CreateScenePass()
 		{ "AttrTexCoordTwo", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(D3D11SceneVertex, TexCoord2), D3D11_INPUT_PER_VERTEX_DATA, 0 },
 		{ "AttrTexCoordThree", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(D3D11SceneVertex, TexCoord3), D3D11_INPUT_PER_VERTEX_DATA, 0 },
 		{ "AttrTexCoordFour", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(D3D11SceneVertex, TexCoord4), D3D11_INPUT_PER_VERTEX_DATA, 0 },
-		{ "AttrColor", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(D3D11SceneVertex, Color), D3D11_INPUT_PER_VERTEX_DATA, 0 }
+		{ "AttrColor", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(D3D11SceneVertex, Color), D3D11_INPUT_PER_VERTEX_DATA, 0 },
+		{ "AttrNormal", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(D3D11SceneVertex, Normal), D3D11_INPUT_PER_VERTEX_DATA, 0 }
 	};
 
 	CreateVertexShader(ScenePass.VertexShader, "ScenePass.VertexShader", ScenePass.InputLayout, "ScenePass.InputLayout", elements, "shaders/Scene.vert");
@@ -2042,7 +2043,8 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 	// builds its normal frame from screen space derivatives.
 	info.packlights = {};
 	int lightCount = Surface.NumLights < SurfaceInfo::MaxSurfaceLights ? Surface.NumLights : SurfaceInfo::MaxSurfaceLights;
-	info.packlights.Count = vec4((float)lightCount, 0.0f, 0.0f, 0.0f);
+	// z carries the relief slider (0..1 mapped to a UV range), w the per-pixel switch.
+	info.packlights.Params = vec4((float)lightCount, 0.0f, 0.02f + 0.10f * PackRelief, PackPerPixel ? 1.0f : 0.0f);
 	for (int i = 0; i < lightCount; i++)
 	{
 		vec4 viewPos = SceneConstants.ObjectToView * vec4(Surface.LightLocations[i], 1.0f);
@@ -2199,6 +2201,29 @@ void D3D11RenderDevice::DrawStencilPolygon(StencilPolygonType type, const vec3* 
 	Stats.StencilPolygons++;
 }
 
+
+void D3D11RenderDevice::SetPackLighting(const vec3& ambient, float scaleGlow, const vec3* locations, const vec3* colors, const float* invRadiusSquared, int count)
+{
+	if (count > 8)
+		count = 8;
+
+	ActorPackLights = {};
+	ActorPackLights.Params = vec4((float)count, 1.0f, 0.02f + 0.10f * PackRelief, PackPerPixel ? 1.0f : 0.0f);
+	ActorPackLights.Ambient = vec4(ambient, scaleGlow);
+	for (int i = 0; i < count; i++)
+	{
+		vec4 viewPos = SceneConstants.ObjectToView * vec4(locations[i], 1.0f);
+		ActorPackLights.Position[i] = vec4(viewPos.x, viewPos.y, viewPos.z, invRadiusSquared[i]);
+		ActorPackLights.Color[i] = vec4(colors[i], 1.0f);
+	}
+	ActorLightsValid = true;
+}
+
+void D3D11RenderDevice::ClearPackLighting()
+{
+	ActorLightsValid = false;
+}
+
 void D3D11RenderDevice::DrawGouraudPolygon(TextureInfo& Info, const GouraudVertex* Pts, int NumPts, uint32_t PolyFlags)
 {
 	if (NumPts < 3) return;
@@ -2210,11 +2235,23 @@ void D3D11RenderDevice::DrawGouraudPolygon(TextureInfo& Info, const GouraudVerte
 	SetPipeline(PolyFlags, false);
 	SetDescriptorSet(PolyFlags, tex);
 
+	// Per-pixel lighting reproduces VertexLight::GetVertexLight at pixel rate. Modulated and
+	// unlit polygons keep the existing path, where the vertex colour is not lighting.
+	bool actorLighting = ActorLightsValid && PackPerPixel && (PolyFlags & (PF_Modulated | PF_Unlit)) == 0;
+	D3D11PackLightBlock actorLights = actorLighting ? ActorPackLights : D3D11PackLightBlock();
+	if (memcmp(&Batch.PackLights, &actorLights, sizeof(D3D11PackLightBlock)) != 0)
+	{
+		AddDrawBatch();
+		Batch.PackLights = actorLights;
+	}
+
 	float UMult = tex->UMult;
 	float VMult = tex->VMult;
 
 	int flags = (PolyFlags & (PF_RenderFog | PF_Translucent | PF_Modulated)) == PF_RenderFog ? 16 : 0;
 	if ((PolyFlags & (PF_Translucent | PF_Modulated)) == 0 && LightMode == 2) flags |= 32;
+	if (actorLighting) flags |= 512;
+	if (actorLighting && (PolyFlags & PF_TwoSided)) flags |= 1024;
 
 	auto alloc = ReserveVertices(NumPts, (NumPts - 2) * 3);
 	if (alloc.vptr)
@@ -2242,6 +2279,9 @@ void D3D11RenderDevice::DrawGouraudPolygon(TextureInfo& Info, const GouraudVerte
 				vertex->TexCoord3.t = P->Fog.w;
 				vertex->TexCoord4.s = 0.0f;
 				vertex->TexCoord4.t = 0.0f;
+				vertex->Normal.x = P->Normal.x;
+				vertex->Normal.y = P->Normal.y;
+				vertex->Normal.z = P->Normal.z;
 				vertex->Color.r = 1.0f;
 				vertex->Color.g = 1.0f;
 				vertex->Color.b = 1.0f;
@@ -2267,9 +2307,14 @@ void D3D11RenderDevice::DrawGouraudPolygon(TextureInfo& Info, const GouraudVerte
 				vertex->TexCoord3.t = P->Fog.w;
 				vertex->TexCoord4.s = 0.0f;
 				vertex->TexCoord4.t = 0.0f;
-				vertex->Color.r = P->Light.x;
-				vertex->Color.g = P->Light.y;
-				vertex->Color.b = P->Light.z;
+				vertex->Normal.x = P->Normal.x;
+				vertex->Normal.y = P->Normal.y;
+				vertex->Normal.z = P->Normal.z;
+				// With per-pixel lighting the vertex colour carries no light; otherwise it is
+				// the vertex light exactly as before.
+				vertex->Color.r = actorLighting ? 1.0f : P->Light.x;
+				vertex->Color.g = actorLighting ? 1.0f : P->Light.y;
+				vertex->Color.b = actorLighting ? 1.0f : P->Light.z;
 				vertex->Color.a = 1.0f;
 				vertex++;
 			}
@@ -2286,6 +2331,9 @@ void D3D11RenderDevice::DrawGouraudPolygon(TextureInfo& Info, const GouraudVerte
 
 		UseVertices(NumPts, (NumPts - 2) * 3);
 	}
+
+	// The lights apply to the draw that set them; the next caller has to ask again.
+	ActorLightsValid = false;
 
 	Stats.GouraudPolygons++;
 }

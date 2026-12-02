@@ -157,6 +157,8 @@ public:
 	void ApplyAutoSwitch(bool enabled);
 	void ApplyCrosshair(bool enabled);
 	void ApplySurfaceDetail(bool enabled);
+	void ApplyPerPixelLighting(bool enabled);
+	void ApplyReliefIntensity(float value);
 	void ApplyVibration(int intensity);
 	// Called for every sound an actor plays, so a shot can be felt the moment it is fired
 	// rather than guessed from a held trigger.
@@ -231,6 +233,8 @@ public:
 	bool consoleAutoSwitch = true;
 	bool consoleCrosshair = true;
 	bool consoleSurfaceDetail = true;
+	bool consolePerPixel = true;
+	float consoleRelief = 0.5f;
 	// 0..10, 0 meaning off; firing, taking damage and landing scale by it.
 	int consoleVibration = 10;
 	struct RumbleChannel

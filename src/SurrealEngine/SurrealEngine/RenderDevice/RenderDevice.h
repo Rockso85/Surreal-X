@@ -35,6 +35,7 @@ struct GouraudVertex
 {
 	vec3 Point;
 	vec3 Light;
+	vec3 Normal;		// world space, used by per-pixel actor lighting
 	vec2 UV;
 	vec4 Fog;
 };
@@ -139,6 +140,11 @@ public:
 	virtual bool SupportsTextureFormat(TextureFormat Format) = 0;
 	virtual void UpdateTextureRect(TextureInfo& Info, int U, int V, int UL, int VL) = 0;
 
+	// Lights for the actor about to be drawn, for per-pixel lighting. The renderer turns
+	// these into view space itself; ClearPackLighting drops back to vertex lighting.
+	virtual void SetPackLighting(const vec3& ambient, float scaleGlow, const vec3* locations, const vec3* colors, const float* invRadiusSquared, int count) { }
+	virtual void ClearPackLighting() { }
+
 	bool ParseCommand(std::string* cmd, const std::string& keyword) { return false; }
 
 	Widget* Viewport = nullptr;
@@ -179,6 +185,8 @@ public:
 	// External texture pack maps, switched from the console settings page.
 	bool PackNormalMaps = true;
 	bool PackHeightMaps = true;
+	bool PackPerPixel = true;		// shade bump maps from the level's lights
+	float PackRelief = 0.5f;		// 0..1, scales the parallax depth
 };
 
 class RenderDeviceTexture : public CanvasTexture

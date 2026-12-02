@@ -18,6 +18,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float2 TexCoord3 : AttrTexCoordThree;
 				float2 TexCoord4 : AttrTexCoordFour;
 				float4 Color : AttrColor;
+				float3 Normal : AttrNormal;
 			};
 
 			struct Output
@@ -30,6 +31,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float2 texCoord4 : PixelTexCoordFour;
 				float4 color : PixelColor;
 				float3 viewPos : PixelViewPos;
+				float3 viewNormal : PixelViewNormal;
 				uint hitIndex : PixelHitIndex;
 				float nearClipDistance : SV_ClipDistance0;
 			};
@@ -48,6 +50,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				Output output;
 				output.pos = mul(ObjectToProjection, float4(input.Position, 1.0));
 				output.viewPos = mul(ObjectToView, float4(input.Position, 1.0)).xyz;
+				output.viewNormal = mul((float3x3)ObjectToView, input.Normal);
 				output.nearClipDistance = dot(NearClip, mul(ObjectToView, float4(input.Position, 1.0)));
 				output.flags = input.Flags;
 				output.texCoord = input.TexCoord;
@@ -73,6 +76,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float2 texCoord4 : PixelTexCoordFour;
 				float4 color : PixelColor;
 				float3 viewPos : PixelViewPos;
+				float3 viewNormal : PixelViewNormal;
 				uint hitIndex : PixelHitIndex;
 			};
 
@@ -102,7 +106,8 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			// Real level lights for the surface being drawn, in view space. Filled per draw.
 			cbuffer PackLights : register(b1)
 			{
-				float4 PackLightCount;
+				float4 PackParams;		// x lights, y mode, z relief scale, w per-pixel lighting
+				float4 PackAmbient;		// rgb ambient, a scale glow
 				float4 PackLightPos[8];
 				float4 PackLightColor[8];
 			}
@@ -148,6 +153,14 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				return min((1.0 + 2.0 * v3 - 3.0 * v2) / v, 1.0);
 			}
 
+
+			float packHeight(float2 uv)
+			{
+				// The pack's height maps only cover about 0.2 to 0.75; stretching that to 0..1
+				// gives the march a usable range.
+				return saturate((texHeight.Sample(samplerTexHeight, uv).r - 0.2) * 1.7);
+			}
+
 			float3 packNormal(float2 uv, float3 tangent, float3 bitangent, float3 normal)
 			{
 				// The pack's maps are gentle (red and green sit close to 128), so the slope is
@@ -175,20 +188,38 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 				if (hasHeight)
 				{
-					// The height maps only cover part of 0..1 (about 0.2 to 0.75 in the packs), and
-					// they cluster around the middle. Stretching that range and centring the result
-					// on the mean is what keeps flat areas where they are: a stepped march over the
-					// narrow range quantised almost every pixel to the same shift, which looked like
-					// the whole texture sliding outwards instead of relief.
+					// Occlusion march along the view ray in tangent space. The ray starts at the
+					// surface (height 1) and walks down to the base while the UV follows the view
+					// direction; the first step where the height field rises above the ray is the
+					// visible texel. The hit depth is centred on the mean height, so flat areas
+					// stay put instead of the whole texture sliding outwards.
 					float3 eyeTangent = float3(dot(toEye, tangent), dot(toEye, bitangent), dot(toEye, viewNormal));
-					float2 depthDir = (eyeTangent.xy / max(eyeTangent.z, 0.3)) * 0.05;
+					float reliefScale = PackParams.z;
+					float2 depthDir = (eyeTangent.xy / max(eyeTangent.z, 0.3)) * reliefScale;
 					depthDir *= saturate(1.0 - input.pos.w / 2500.0);	// fade out at range, it only shimmers there
 					float depthLength = length(depthDir);
-					if (depthLength > 0.05)
-						depthDir *= 0.05 / depthLength;
+					if (depthLength > reliefScale)
+						depthDir *= reliefScale / depthLength;
 
-					float height = saturate((texHeight.Sample(samplerTexHeight, uv).r - 0.2) * 1.7) - 0.5;
-					uv += depthDir * (height * 2.0);
+					const int numSteps = 8;
+					float stepSize = 1.0 / (float)numSteps;
+					float prevDiff = packHeight(uv) - 1.0;
+					float hitDepth = 0.5;
+					for (int i = 1; i <= numSteps; i++)
+					{
+						float rayDepth = i * stepSize;
+						float2 sampleUV = uv + depthDir * rayDepth;
+						float diff = packHeight(sampleUV) - (1.0 - rayDepth);
+						if (diff >= 0.0)
+						{
+							// Refine between the last two samples so the displacement is continuous.
+							float t = prevDiff / max(prevDiff - diff, 1e-4);
+							hitDepth = rayDepth - stepSize * (1.0 - t);
+							break;
+						}
+						prevDiff = diff;
+					}
+					uv += depthDir * (0.5 - hitDepth);
 				}
 
 				output.outColor = darkClamp(textureTex(uv)) * input.color;
@@ -197,15 +228,62 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				if (hasBump)
 				{
 					float3 bumpNormal = packNormal(uv, tangent, bitangent, viewNormal);
+					float shade;
+					if (PackParams.w < 0.5)
+					{
+						// Per-pixel lighting off: the camera anchored light from earlier builds.
+						float3 fixedDir = normalize(toEye + float3(-0.45, 0.55, 0.0));
+						shade = saturate(dot(bumpNormal, fixedDir)) / max(dot(viewNormal, fixedDir), 0.35);
+					}
+					else
+					{
+						// Shade the relief from the level's own lights, so a torch lights the side of
+						// a brick that faces it. The baked lightmap stays the diffuse term and only
+						// the ratio between the bent and the flat normal is applied, so shadows and
+						// brightness survive.
+						float litBump = 0.0;
+						float litFlat = 0.0;
+						int numLights = (int)PackParams.x;
+						for (int i = 0; i < numLights; i++)
+						{
+							float3 lightVector = PackLightPos[i].xyz - input.viewPos;
+							float lenSqr = dot(lightVector, lightVector);
+							float distSqr = lenSqr * PackLightPos[i].w;
+							if (distSqr >= 1.0)
+								continue;
 
-					// Shade the relief from the level's own lights, so a torch lights the side of a
-					// brick that faces it. The baked lightmap is still the diffuse term: its shadows
-					// are untouched, and only the ratio between the bent and the flat normal is used,
-					// which keeps the surface at its baked brightness.
-					float litBump = 0.0;
-					float litFlat = 0.0;
-					int numLights = (int)PackLightCount.x;
-					for (int i = 0; i < numLights; i++)
+							float attenuation = lightFalloff(distSqr);
+							float3 lightDir = lightVector * rsqrt(max(lenSqr, 1e-6));
+							float weight = PackLightColor[i].r + PackLightColor[i].g + PackLightColor[i].b;
+							litBump += weight * attenuation * saturate(dot(bumpNormal, lightDir));
+							litFlat += weight * attenuation * saturate(dot(viewNormal, lightDir));
+						}
+
+						if (litFlat > 0.001)
+						{
+							shade = litBump / litFlat;
+						}
+						else
+						{
+							// Nothing reaches this surface, so keep a camera anchored light: a pack
+							// still reads in corners that no light touches.
+							float3 fallbackDir = normalize(toEye + float3(-0.45, 0.55, 0.0));
+							shade = saturate(dot(bumpNormal, fallbackDir)) / max(dot(viewNormal, fallbackDir), 0.35);
+						}
+					}
+
+					output.outColor.rgb *= lerp(1.0, clamp(shade, 0.55, 1.7), 0.85);
+				}
+
+				if ((input.flags & 512) != 0)
+				{
+					// Actor meshes: per-pixel version of VertexLight::GetVertexLight. The CPU passed the
+					// actor's ambient colour, scale glow and lights for this draw, so this is the same
+					// formula with an interpolated normal instead of per-vertex lighting.
+					float3 actorNormal = normalize(input.viewNormal);
+					float3 dynamicLight = float3(0.0, 0.0, 0.0);
+					int actorLights = (int)PackParams.x;
+					for (int i = 0; i < actorLights; i++)
 					{
 						float3 lightVector = PackLightPos[i].xyz - input.viewPos;
 						float lenSqr = dot(lightVector, lightVector);
@@ -215,25 +293,12 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 						float attenuation = lightFalloff(distSqr);
 						float3 lightDir = lightVector * rsqrt(max(lenSqr, 1e-6));
-						float weight = PackLightColor[i].r + PackLightColor[i].g + PackLightColor[i].b;
-						litBump += weight * attenuation * saturate(dot(bumpNormal, lightDir));
-						litFlat += weight * attenuation * saturate(dot(viewNormal, lightDir));
+						float nDotL = (input.flags & 1024) != 0 ? abs(dot(actorNormal, lightDir)) : saturate(dot(actorNormal, lightDir));
+						dynamicLight += PackLightColor[i].rgb * (attenuation * nDotL);
 					}
 
-					float shade;
-					if (litFlat > 0.001)
-					{
-						shade = litBump / litFlat;
-					}
-					else
-					{
-						// Nothing reaches this surface, so keep the old camera anchored light: a pack
-						// still reads in corners that no light touches.
-						float3 fallbackDir = normalize(toEye + float3(-0.45, 0.55, 0.0));
-						shade = saturate(dot(bumpNormal, fallbackDir)) / max(dot(viewNormal, fallbackDir), 0.35);
-					}
-
-					output.outColor.rgb *= lerp(1.0, clamp(shade, 0.55, 1.7), 0.85);
+					float3 lit = saturate((PackAmbient.rgb + dynamicLight * PackAmbient.a) * 3.0);
+					output.outColor.rgb *= lit;
 				}
 
 				if ((input.flags & 2) != 0) // Macro texture
