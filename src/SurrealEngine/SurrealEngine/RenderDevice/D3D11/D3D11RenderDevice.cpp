@@ -1736,6 +1736,7 @@ void D3D11RenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenClea
 	Context->IASetVertexBuffers(0, 1, vertexBuffers, &stride, &offset);
 	Context->IASetIndexBuffer(ScenePass.IndexBuffer, DXGI_FORMAT_R32_UINT, 0);
 	Context->IASetInputLayout(ScenePass.InputLayout);
+	ClearTessellationStages();
 	Context->VSSetShader(ScenePass.VertexShader, nullptr, 0);
 	Context->VSSetConstantBuffers(0, 1, cbs);
 
@@ -2994,6 +2995,20 @@ void D3D11RenderDevice::DrawEntry(const DrawBatchEntry& entry)
 
 	Context->DrawIndexed((UINT)icount, (UINT)entry.SceneIndexStart, 0);
 	Stats.DrawCalls++;
+
+	if (tessellating)
+	{
+		// Unbind immediately. Every later pass (2D, present, bloom) binds its own vertex
+		// shader and would render nothing while a hull stage expecting patches is set.
+		ClearTessellationStages();
+		Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	}
+
+	if (!TessellationLogged)
+	{
+		TessellationLogged = true;
+		LogMessage("D3D11Drv: tessellation active");
+	}
 }
 
 void D3D11RenderDevice::CreateVertexShader(ComPtr<ID3D11VertexShader>& outShader, const std::string& shaderName, ComPtr<ID3D11InputLayout>& outInputLayout, const std::string& inputLayoutName, const std::vector<D3D11_INPUT_ELEMENT_DESC>& elements, const std::string& filename, const std::vector<std::string> defines)
