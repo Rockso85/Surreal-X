@@ -25,8 +25,9 @@
 *.cer
 *.pfx
 
-# The one binary we do publish: the signed package in dist/
+# The one binary we do publish, plus the public half of the certificate that signed it
 !dist/*.msix
+!dist/*.cer
 
 # Local Python state
 __pycache__/
