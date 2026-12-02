@@ -44,6 +44,19 @@ void GameFolderSelection::UpdateList()
 	}
 }
 
+GameLaunchInfo GameFolderSelection::GetLaunchInfoForFolder(const std::string& path)
+{
+	GameLaunchInfo info = ExamineFolder(path);
+	if (info.gameName.empty())
+		return {};
+
+	info.ue1Version = commandline->GetArgInt("-e", "--engineversion", info.ue1Version);
+	info.gameName = commandline->GetArg("-g", "--game", info.gameName);
+	info.noEntryMap = commandline->HasArg("-n", "--noentrymap") || info.noEntryMap;
+	info.url = commandline->GetArg("-u", "--url", info.url);
+	return info;
+}
+
 GameLaunchInfo GameFolderSelection::GetLaunchInfo(int selectedGame)
 {
 	if (selectedGame < 0 || (size_t)selectedGame >= Games.size())

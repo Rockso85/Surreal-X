@@ -15,6 +15,9 @@ public:
 
 	void PreRenderWindows(UCanvas* canvas);
 	void PostRenderWindows(UCanvas* canvas);
+	// Canvas units per screen pixel. Anything drawn in canvas units has less room once the
+	// HUD scale raises this.
+	float GetUICanvasScale() const { return Canvas.uiscale; }
 	void DrawWindowInfo(UFont* font, UWindow* window, int depth, float& curY);
 	void DrawWindow(UWindow* window, float offsetX, float offsetY);
 	void ResetWindowGC(UWindow* window, float offsetX, float offsetY);
@@ -106,7 +109,7 @@ private:
 
 	struct
 	{
-		int uiscale = 1;
+		float uiscale = 1.0f;
 		int fps = 0;
 		int framesDrawn = 0;
 		uint64_t startFPSTime = 0;

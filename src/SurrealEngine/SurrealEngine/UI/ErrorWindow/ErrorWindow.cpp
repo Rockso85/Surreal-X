@@ -11,6 +11,11 @@
 #include <surrealwidgets/systemdialogs/save_file_dialog.h>
 #include <miniz.h>
 
+#if defined(SURREAL_CONSOLE)
+// Implemented by the UWP host: linkage specifications are only valid at namespace scope.
+extern "C" void SurrealStageLog(const char* msg);
+#endif
+
 bool ErrorWindow::CheckCrashReporter()
 {
 	if (commandline->HasArg("", "--showcrashreport") && commandline->GetItems().size() == 2)
@@ -58,6 +63,17 @@ bool ErrorWindow::CheckCrashReporter()
 
 void ErrorWindow::ExecModal(const std::string& text, const std::list<LogMessageLine>& log, Array<uint8_t> minidump)
 {
+#if defined(SURREAL_CONSOLE)
+	// The console has no window to parent this dialog to, and building it dereferences
+	// the null parent (Widget::GetFrameGeometry on a null this) - which used to mask
+	// every real startup error behind an access violation. Record the message and let
+	// the host exit instead.
+	{
+		std::string line = "fatal: " + text;
+		SurrealStageLog(line.c_str());
+	}
+	return;
+#else
 	Size screenSize = GetScreenSize();
 	double windowWidth = 1500.0;
 	double windowHeight = 800.0;
@@ -68,6 +84,7 @@ void ErrorWindow::ExecModal(const std::string& text, const std::list<LogMessageL
 	window->Show();
 
 	DisplayWindow::RunLoop();
+#endif
 }
 
 ErrorWindow::ErrorWindow(Array<uint8_t> initminidump) : Widget(nullptr, WidgetType::Window), minidump(std::move(initminidump))

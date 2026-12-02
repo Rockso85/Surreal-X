@@ -1,5 +1,7 @@
 #pragma once
 
+#include "UI/ConsoleMenu/ConsoleGamepad.h"
+
 #include "Utils/Logger.h"
 #include "Math/vec.h"
 #include "Math/mat.h"
@@ -15,6 +17,7 @@
 class RenderSubsystem;
 class PackageManager;
 class UObject;
+class USound;
 class ULevel;
 class UModel;
 class GameWindow;
@@ -46,6 +49,7 @@ class LightMapIndex;
 class FrustumPlanes;
 class AudioSubsystem;
 class Rotator;
+class UActor;
 class ExpressionValue;
 class UnrealURL;
 class VideoPlayer;
@@ -58,6 +62,8 @@ class UDeusExLevelInfo;
 class URootWindow;
 class UGC;
 struct TextureInfo;
+struct ConsoleGamepadState;
+class ConsoleMenuWindow;
 struct SceneNode;
 struct SurfaceFacet;
 struct MeshFace;
@@ -128,6 +134,42 @@ public:
 
 	void SetPause(bool value);
 
+	// Console front end menu. Replaces Unreal's UMenu screen entirely.
+	void OpenConsoleMenu();
+	void UpdateConsoleMenu(const ConsoleGamepadState& pad);
+	void ApplyGamepadGameplay(const ConsoleGamepadState& pad);
+	void ReleaseGamepadGameplay();
+	bool SaveGameFromMenu(int slot);
+	struct SaveSlot
+	{
+		int Slot = 0;
+		std::string MapName;
+	};
+	// Save<N>.<ext> files in the engine's save folder, ordered by slot number.
+	std::vector<SaveSlot> CollectSaveSlots();
+	void StartNewGame();
+	void ApplyMusicVolume(int volume);
+	void ApplyMouseSensitivity(float sensitivity);
+	void ApplyBrightness(float brightness);
+	void ApplyHudScale(float scale);
+	void ApplyFov(float fov);
+	void ApplyDeadzone(float deadzone);
+	void ApplyAutoSwitch(bool enabled);
+	void ApplyCrosshair(bool enabled);
+	void ApplyVibration(int intensity);
+	// Called for every sound an actor plays, so a shot can be felt the moment it is fired
+	// rather than guessed from a held trigger.
+	void OnActorPlayedSound(UActor* actor, USound* sound);
+	// Rumble channels, 0..1 with a hold time; the pad keeps its last value until told
+	// otherwise, so the write only happens when the output actually changes.
+	void TriggerRumble(float left, float right, float holdSeconds);
+	// Level rumble applied while a button is held, replaced every frame (0 when released).
+	void SetRumbleSustain(float left, float right);
+	void UpdateRumble(float timeElapsed);
+	// Settings that live on the pawn and HUD, which only exist once a level is running.
+	// Called every frame so it also catches pawns spawned by travel and by save loads.
+	void ApplyConsoleGameplaySettings();
+
 	UZoneInfo* GetZoneActor(int zoneIndex);
 
 	std::string ParseClassName(std::string className);
@@ -144,6 +186,97 @@ public:
 	UConversationMissionList* dxConMissionList = nullptr;
 	UConsole* console = nullptr;
 	URootWindow* dxRootWindow = nullptr;
+
+	bool consoleMenuVisible = false;
+	std::unique_ptr<ConsoleMenuWindow> consoleMenu;
+	bool consoleMenuWasPaused = false;
+	// Pauser string the menu installed, so closing restores whatever was there before.
+	std::string consoleMenuPauser;
+	ConsoleGamepad consoleGamepad;
+	bool padJumpDown = false;
+	bool padFireDown = false;
+	bool padAltFireDown = false;
+	bool padPrevWeaponDown = false;
+	bool padNextWeaponDown = false;
+	bool padPrevItemDown = false;
+	bool padNextItemDown = false;
+	bool padUseItemDown = false;
+	bool padTranslatorDown = false;
+	bool padDuckDown = false;
+	bool padWroteMovement = false;
+	bool padWroteLook = false;
+	bool padLoggedConnected = false;
+	// Physics clamps walking speed to Pawn.GroundSpeed; the pad raises that cap.
+	float movementSpeedScale = 1.0f;
+	// Ignore gameplay input briefly after the menu closes: its A/B are jump/crouch.
+	float padInputDelay = 0.0f;
+	bool padBothTriggersLogged = false;
+	int consoleMenuMusicVolume = 160;
+	int consoleMenuSoundVolume = 200;
+	// 0 Easy, 1 Medium, 2 Hard, 3 Unreal - the same numbering GameInfo.Difficulty uses.
+	int consoleDifficulty = 1;
+	float consoleMenuMouseSensitivity = 5.0f;
+	// Mirrors of the game's own PlayerPawn settings (bInvertMouse / MyAutoAim). Kept here
+	// because the overlay can open with no player pawn at all - the boot flyover has none.
+	bool consoleInvertLook = false;
+	bool consoleAutoAim = true;
+	// Video options. Brightness is the game's own UClient.Brightness (0..1), the value the
+	// renderer turns into gamma; the others are ours.
+	float consoleMenuBrightness = 0.5f;
+	// Multiplier on the canvas UI scale (1.4 was the fixed value this used to be).
+	float consoleMenuHudScale = 1.4f;
+	float consoleMenuFov = 90.0f;
+	float consoleMenuDeadzone = 0.22f;
+	bool consoleAutoSwitch = true;
+	bool consoleCrosshair = true;
+	// 0..10, 0 meaning off; firing, taking damage and landing scale by it.
+	int consoleVibration = 10;
+	struct RumbleChannel
+	{
+		float Value = 0.0f;
+		float Hold = 0.0f;
+	};
+	RumbleChannel rumbleLeft;
+	RumbleChannel rumbleRight;
+	float rumbleSustainLeft = 0.0f;
+	float rumbleSustainRight = 0.0f;
+	// Baseline for the damage rumble, reset whenever the pawn changes.
+	UActor* rumblePawn = nullptr;
+	int rumbleLastHealth = -1;
+	uint8_t rumbleLastPhysics = 0;
+	float rumbleFallSpeed = 0.0f;
+	// View shake asked for through PlayerPawn.ShakeView, tracked here so it always decays.
+	float rumbleShakeLeft = 0.0f;
+	float rumbleShakeMag = 0.0f;
+	float rumbleWrittenLeft = -1.0f;
+	float rumbleWrittenRight = -1.0f;
+	// The game's own HUD.Crosshair value (0..5) to restore; above 5 means "draw none".
+	int consoleCrosshairStyle = 0;
+	bool IniBool(const char* section, const char* key, bool defaultValue);
+	void ApplyLookInversion(bool invert);
+	void ApplyAutoAim(bool enabled);
+	void ApplySoundVolume(int volume);
+
+	// The widget ConsoleMenuWindow is a second top-level window, which a packaged app
+	// cannot create - and creating one stole the D3D11 device and the input target. The
+	// console therefore draws its own overlay into the game frame and keeps its state here.
+	bool consoleOverlayVisible = false;
+	// Two pages, so the top level list stays short enough to read from a couch.
+	enum class ConsoleOverlayPage { Root, Difficulty, Settings, Save, Load };
+	ConsoleOverlayPage consoleOverlayPage = ConsoleOverlayPage::Root;
+	int consoleOverlayIndex = 0;
+	// First visible row. The list is taller than the canvas once HUD scale shrinks it.
+	int consoleOverlayScroll = 0;
+	std::vector<std::string> consoleOverlayItems;
+	// Parallel to consoleOverlayItems. Root: 0 resume, 1 new game, 2 settings, 3 quit.
+	// Settings: the row index is the setting itself (see UpdateConsoleOverlay).
+	std::vector<int> consoleOverlayActions;
+	std::vector<SaveSlot> consoleSaveSlots;
+	void BuildConsoleOverlayPage();
+	void OpenConsoleOverlay();
+	void UpdateConsoleOverlay(const ConsoleGamepadState& pad);
+	void CloseConsoleOverlay();
+	void DrawConsoleMenuOverlay(RenderSubsystem& render);
 
 	UFloatProperty* floatprop = nullptr;
 
@@ -228,6 +361,11 @@ public:
 
 private:
 	std::map<std::string, std::string> CreateTravelInfo(bool transferItems);
+	void CaptureTravelInventory();
+
+	// The player's inventory as the engine itself serialised it at the last map switch. Used when
+	// the next map arrives without items, which is what happens on the hop after a save load.
+	std::string pendingInventoryTravel;
 
 	void LogGamePackageSHA1Sums() const;
 	void GetLevelInfoObject();

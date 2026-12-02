@@ -546,6 +546,7 @@ void UObject::GotoState(NameString stateName, const NameString& labelName)
 		// losing it on the next save regardless of what state it's actually in.
 		Flags |= ObjectFlags::HasStack;
 		StateFrame->GotoLabel(labelName);
+		StateFrame->StateChangesThisTick++;
 	}
 
 	if (newState && oldState != newState)

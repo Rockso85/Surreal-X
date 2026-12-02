@@ -2,8 +2,10 @@
 #include "Precomp.h"
 #include "RenderDevice.h"
 #include "LauncherSettings.h"
+#if !defined(SURREAL_CONSOLE)
 #include "Vulkan/VulkanRenderDevice.h"
 #include "OpenGL/GLRenderDevice.h"
+#endif
 #ifdef WIN32
 #include "D3D11/D3D11RenderDevice.h"
 #endif
@@ -29,6 +31,7 @@ RenderDevice::RenderDevice()
 
 std::unique_ptr<RenderDevice> RenderDevice::Create(Widget* viewport, RenderAPI renderAPI)
 {
+#if !defined(SURREAL_CONSOLE)
 	if (renderAPI == RenderAPI::Vulkan)
 	{
 		return std::make_unique<VulkanRenderDevice>(viewport);
@@ -37,12 +40,16 @@ std::unique_ptr<RenderDevice> RenderDevice::Create(Widget* viewport, RenderAPI r
 	{
 		return std::make_unique<GLRenderDevice>(viewport);
 	}
-#ifdef WIN32
-	else if (renderAPI == RenderAPI::D3D11)
+	else
+#endif
+#ifdef SURREAL_CONSOLE
+	if (renderAPI == RenderAPI::D3D11)
+#else
+	if (renderAPI == RenderAPI::D3D11)
+#endif
 	{
 		return std::make_unique<D3D11RenderDevice>(viewport);
 	}
-#endif
 	else
 	{
 		Exception::Throw("Render API not available on this platform");

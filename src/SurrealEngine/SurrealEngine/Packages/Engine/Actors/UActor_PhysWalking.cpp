@@ -51,7 +51,7 @@ void UActor::TickLadder(float elapsed)
 
 	bool isCrouching = player && player->bIsWalking();
 	float accelRate = pawn->AccelRate() * (isCrouching ? 0.3f : 1.0f);
-	float maxSpeed = (player ? player->GroundSpeed() : pawn->GroundSpeed() * pawn->DesiredSpeed()) * (isCrouching ? 0.3f : 1.0f);
+	float maxSpeed = (player ? player->GroundSpeed() : pawn->GroundSpeed() * pawn->DesiredSpeed()) * (isCrouching ? 0.3f : 1.0f) * (player ? engine->movementSpeedScale : 1.0f);
 	ApplyMovementAcceleration(elapsed, accelRate, zone->ZoneGroundFriction(), maxSpeed);
 
 	float timeLeft = elapsed;
@@ -140,7 +140,7 @@ void UActor::TickWalking(float elapsed)
 	Velocity().z = 0.0f;
 
 	float accelRate = pawn->AccelRate() * (isCrouching ? 0.3f : 1.0f);
-	float maxSpeed = (player ? player->GroundSpeed() : pawn->GroundSpeed() * pawn->DesiredSpeed()) * (isCrouching ? 0.3f : 1.0f);
+	float maxSpeed = (player ? player->GroundSpeed() : pawn->GroundSpeed() * pawn->DesiredSpeed()) * (isCrouching ? 0.3f : 1.0f) * (player ? engine->movementSpeedScale : 1.0f);
 	ApplyMovementAcceleration(elapsed, accelRate, zone->ZoneGroundFriction(), maxSpeed);
 
 	Velocity().z = 0.0f;

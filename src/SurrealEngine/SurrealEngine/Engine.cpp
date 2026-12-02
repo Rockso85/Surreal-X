@@ -1,5 +1,11 @@
 
 #include "Precomp.h"
+#if defined(SURREAL_CONSOLE)
+extern "C" void SurrealStageLog(const char* msg);
+#define STAGE(msg) SurrealStageLog(msg)
+#else
+#define STAGE(msg)
+#endif
 #include "Engine.h"
 #include "Utils/File.h"
 #include "Utils/StrTools.h"
@@ -19,6 +25,8 @@
 #include "Packages/Engine/UViewport.h"
 #include "Packages/Engine/UCanvas.h"
 #include "Packages/Engine/Actors/UActor.h"
+#include "Packages/Engine/Actors/UHUD.h"
+#include "Packages/Engine/Actors/Inventory/UWeapon.h"
 #include "Packages/Engine/Actors/Pawn/UPlayerPawn.h"
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
 #include "Packages/Engine/Actors/Info/UGameInfo.h"
@@ -26,7 +34,6 @@
 #include "Packages/Engine/Actors/Info/UPlayerReplicationInfo.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
-#include "Packages/Engine/Resources/UFont.h"
 #include "Packages/Engine/Resources/Mesh/USkeletalMesh.h"
 #include "Packages/Engine/Resources/Textures/UTexture.h"
 #include "Packages/Engine/Resources/UMusic.h"
@@ -41,6 +48,9 @@
 #include "Packages/Extension/Flags/UFlagBase.h"
 #include "Packages/Extension/Windows/UGC.h"
 #include "Packages/Extension/Windows/TabGroup/URootWindow.h"
+#include "Utils/CommandLine.h"
+#include "UI/ConsoleMenu/ConsoleMenuWindow.h"
+#include "UI/ConsoleMenu/ConsoleGamepad.h"
 #include "Packages/ConSys/UConItem.h"
 #include "Packages/ConSys/UConversation.h"
 #include "Packages/ConSys/UConversationList.h"
@@ -118,15 +128,66 @@ Engine::~Engine()
 void Engine::Run()
 {
 	LogMessage("Game: " + LaunchInfo.gameName + " (Version: " + LaunchInfo.gameVersionString + ")");
+	// Console menu settings persist in the user ini: music volume is our own key,
+	// mouse sensitivity is the game's own setting.
+	consoleMenuMusicVolume = atoi(packages->GetIniValue("user", "SurrealConsole", "MusicVolume", "160").c_str());
+	if (consoleMenuMusicVolume < 0 || consoleMenuMusicVolume > 255)
+		consoleMenuMusicVolume = 160;
+	float savedSensitivity = (float)atof(packages->GetIniValue("user", "Engine.PlayerPawn", "MouseSensitivity", "5.0").c_str());
+	consoleMenuMouseSensitivity = savedSensitivity > 0.0f ? savedSensitivity : 5.0f;
+	consoleMenuSoundVolume = atoi(packages->GetIniValue("user", "SurrealConsole", "SoundVolume", "200").c_str());
+	if (consoleMenuSoundVolume < 0 || consoleMenuSoundVolume > 255)
+		consoleMenuSoundVolume = 200;
+	consoleDifficulty = atoi(packages->GetIniValue("user", "SurrealConsole", "Difficulty", "1").c_str());
+	if (consoleDifficulty < 0 || consoleDifficulty > 3)
+		consoleDifficulty = 1;
+	// Inversion is applied by this engine, not by the game: PlayerPawn.bInvertMouse turned out
+	// not to affect the look axis in this install, so it is our own key and defaults to off.
+	// Auto aim is the game's own setting, read the way UPlayerPawn::LoadProperties reads it.
+	consoleInvertLook = IniBool("SurrealConsole", "InvertLook", false);
+	consoleAutoAim = (float)atof(packages->GetIniValue("user", "Engine.PlayerPawn", "MyAutoAim", "1.0").c_str()) > 0.0f;
+	// Video and pad settings. Brightness is the game's own video option, so it is read from
+	// the same ini key UClient writes; the rest are ours.
+	consoleMenuBrightness = (float)atof(packages->GetIniValue("system", "Engine.SurrealClient", "Brightness", "0.5").c_str());
+	if (!(consoleMenuBrightness >= 0.0f && consoleMenuBrightness <= 1.0f))
+		consoleMenuBrightness = 0.5f;
+	consoleMenuHudScale = (float)atof(packages->GetIniValue("user", "SurrealConsole", "HudScale", "1.4").c_str());
+	if (!(consoleMenuHudScale >= 1.0f && consoleMenuHudScale <= 2.0f))
+		consoleMenuHudScale = 1.4f;
+	consoleMenuFov = (float)atof(packages->GetIniValue("user", "SurrealConsole", "Fov", "90").c_str());
+	if (!(consoleMenuFov >= 70.0f && consoleMenuFov <= 110.0f))
+		consoleMenuFov = 90.0f;
+	consoleMenuDeadzone = (float)atof(packages->GetIniValue("user", "SurrealConsole", "Deadzone", "0.22").c_str());
+	if (!(consoleMenuDeadzone >= 0.05f && consoleMenuDeadzone <= 0.45f))
+		consoleMenuDeadzone = 0.22f;
+	consoleGamepad.SetStickDeadzone(consoleMenuDeadzone);
+	consoleAutoSwitch = IniBool("SurrealConsole", "AutoSwitch", true);
+	consoleCrosshair = IniBool("SurrealConsole", "Crosshair", true);
+	consoleCrosshairStyle = atoi(packages->GetIniValue("user", "SurrealConsole", "CrosshairStyle", "0").c_str());
+	if (consoleCrosshairStyle < 0 || consoleCrosshairStyle > 5)
+		consoleCrosshairStyle = 0;
+	consoleVibration = atoi(packages->GetIniValue("user", "SurrealConsole", "Vibration", "10").c_str());
+	if (consoleVibration < 0 || consoleVibration > 10)
+		consoleVibration = 10;
+	if (client)
+		client->Brightness = consoleMenuBrightness;
 	LoadEngineSettings();
 	LogMessage("Loaded Engine settings");
 	LoadKeybindings();
 	LogMessage("Loaded key bindings");
 	LogGamePackageSHA1Sums();
 
+	STAGE("stage: opening window");
 	OpenWindow();
 
+	STAGE("stage: audio init");
 	audiodev->InitDevice();
+	// The audio device only exists after InitDevice, so the console menu's saved volumes can
+	// only be applied here. These are the engine's own volume paths: every sound is scaled by
+	// SoundVolume and the music stream by MusicVolume.
+	audiodev->SetInstantMusicVolume((uint8_t)consoleMenuMusicVolume);
+	audiodev->SetInstantSoundVolume((uint8_t)consoleMenuSoundVolume);
+	STAGE("stage: render subsystem");
 	render = std::make_unique<RenderSubsystem>(window->GetRenderDevice());
 
 	if (engine->LaunchInfo.ue1Version > 219 && !client->StartupFullscreen)
@@ -142,11 +203,13 @@ void Engine::Run()
 	if (!LaunchInfo.noEntryMap)
 		LoadEntryMap();
 
+	STAGE("stage: loading map");
 	if (LaunchInfo.url.empty())
 		LoadMap(GetDefaultURL(packages->GetIniValue("system", "URL", "LocalMap")));
 	else
 		LoadMap(UnrealURL(GetDefaultURL(packages->GetIniValue("system", "URL", "LocalMap")), LaunchInfo.url));
 
+	STAGE("stage: login player");
 	LoginPlayer();
 
 	auto objprop = GC::Alloc<UObjectProperty>(NameString(), nullptr, ObjectFlags::NoFlags);
@@ -154,9 +217,11 @@ void Engine::Run()
 	auto rotprop = GC::Alloc<UStructProperty>(NameString(), nullptr, ObjectFlags::NoFlags);
 
 	bool firstCall = true;
+	int slowFrameLogs = 0;
 
 	float currentZoneTimeDilation = 1.0f; // Unreal 227 allows zones to specify their own time dilations
 
+	STAGE("stage: entering game loop");
 	while (!quit)
 	{
 		// Main game loop should consist of these 4 steps:
@@ -170,6 +235,13 @@ void Engine::Run()
 			currentZoneTimeDilation = viewport->Actor()->PlayerReplicationInfo()->PlayerZone()->ZoneTimeDilation();
 
 		float realTimeElapsed = CalcTimeElapsed();
+		// A stall is otherwise invisible in the log: name it so a report of "mini freezes" can
+		// be matched against the frame that caused it.
+		if (realTimeElapsed > 0.1f && slowFrameLogs < 100)
+		{
+			slowFrameLogs++;
+			LogMessage("Slow frame: " + std::to_string((int)(realTimeElapsed * 1000.0f)) + " ms");
+		}
 		float entryLevelElapsed = EntryLevel ? realTimeElapsed * clamp(EntryLevelInfo->TimeDilation() * currentZoneTimeDilation, 0.0025f, 25.0f) : 0.0f;
 		float levelElapsed = realTimeElapsed * clamp(LevelInfo->TimeDilation() * currentZoneTimeDilation, 0.0025f, 25.0f);
 
@@ -212,6 +284,12 @@ void Engine::Run()
 		if (EntryLevel && EntryLevel != Level)
 			EntryLevel->Tick(entryLevelElapsed, m_GamePaused);
 		Level->Tick(levelElapsed, m_GamePaused);
+
+		// Pawn and HUD settings (auto switch, crosshair, FOV) can only be written once
+		// those objects exist, and they are recreated by travel and by save loads.
+		ApplyConsoleGameplaySettings();
+		UpdateRumble(levelElapsed);
+
 
 		if (dxRootWindow)
 			dxRootWindow->Tick(levelElapsed); // Should this maybe be realTimeElapsed?
@@ -264,12 +342,14 @@ void Engine::Run()
 				{
 					// Passes the level's own TravelInfo back in, so it means to preserve it.
 					ClientTravelInfo.TravelType = ETravelType::TRAVEL_Relative;
+					pendingInventoryTravel.clear();
 					LoadMap(LevelInfo->URL, Level->TravelInfo);
 					LoginPlayer();
 				}
 				else if (LevelInfo->bNextItems())
 				{
 					ClientTravelInfo.TravelType = ETravelType::TRAVEL_Relative;
+					CaptureTravelInventory();
 					LoadMap(UnrealURL(LevelInfo->URL, LevelInfo->NextURL()), CreateTravelInfo(true));
 					LoginPlayer();
 				}
@@ -277,6 +357,7 @@ void Engine::Run()
 				{
 					// Deliberately carries nothing - it passes no travel info at all.
 					ClientTravelInfo.TravelType = ETravelType::TRAVEL_Absolute;
+					pendingInventoryTravel.clear();
 					LoadMap(UnrealURL(LevelInfo->URL, LevelInfo->NextURL()), {});
 					LoginPlayer();
 				}
@@ -302,6 +383,11 @@ void Engine::Run()
 
 			UnrealURL url(ClientTravelInfo.URL);
 			LogMessage("Client travel to " + url.ToString());
+			LogMessage("Client travel: type " + std::to_string((int)ClientTravelInfo.TravelType) + ", items " + (ClientTravelInfo.TransferItems ? "requested" : "not requested"));
+			if (ClientTravelInfo.TravelType == ETravelType::TRAVEL_Relative)
+				CaptureTravelInventory();
+			else
+				pendingInventoryTravel.clear();
 			LoadMap(url, CreateTravelInfo(ClientTravelInfo.TransferItems));
 			LoginPlayer();
 		}
@@ -322,6 +408,10 @@ void Engine::Run()
 			}
 		}
 	}
+
+	// Reached only when the game loop ends on its own, so its absence means the
+	// process was killed from outside (the shell, or a fault that bypassed the filter).
+	STAGE("stage: game loop exited");
 
 	LogMessage("Shutting down...");
 	window->UnlockCursor();
@@ -791,6 +881,7 @@ void Engine::LoadMap(const UnrealURL& url, const std::map<std::string, std::stri
 void Engine::LoadFromSaveFile(const UnrealURL& url)
 {
 	ClientTravelInfo.URL.Clear();
+	pendingInventoryTravel.clear(); // Loading a save is not a map switch - nothing to carry over
 
 	if (Level)
 		CallEvent(console, EventName::NotifyLevelChange);
@@ -932,6 +1023,36 @@ void Engine::SaveGameToSlot(int32_t slotNum, const std::string& saveDescription)
 	}
 }
 
+// The travel string puts a '?' after every object, so the count of them is the object count.
+static int CountTravelObjects(const std::string& travel)
+{
+	int count = 0;
+	for (char c : travel)
+	{
+		if (c == '?')
+			count++;
+	}
+	return count;
+}
+
+void Engine::CaptureTravelInventory()
+{
+	pendingInventoryTravel.clear();
+	if (!Level)
+		return;
+
+	for (UActor* actor : Level->Actors)
+	{
+		UPlayerPawn* pawn = UObject::TryCast<UPlayerPawn>(actor);
+		if (pawn && pawn->Player())
+		{
+			pendingInventoryTravel = ActorTravelInfo::Create(pawn, true);
+			LogMessage("Travel: engine kept " + std::to_string(CountTravelObjects(pendingInventoryTravel) - 1) + " inventory object(s) for the next map");
+			break;
+		}
+	}
+}
+
 std::map<std::string, std::string> Engine::CreateTravelInfo(bool transferItems)
 {
 	auto travelInfo = Level->TravelInfo;
@@ -942,6 +1063,7 @@ std::map<std::string, std::string> Engine::CreateTravelInfo(bool transferItems)
 		{
 			std::string playerName = engine->LaunchInfo.ue1Version > 219 ? pawn->PlayerReplicationInfo()->PlayerName() : std::string("Player"); // To do: how to get the travel player name?
 			travelInfo[playerName] = ActorTravelInfo::Create(pawn, transferItems);
+			LogMessage("Travel: travel string for " + playerName + " carries " + std::to_string(CountTravelObjects(travelInfo[playerName]) - 1) + " inventory object(s)" + (transferItems ? "" : " (items not requested)"));
 		}
 	}
 	return travelInfo;
@@ -971,6 +1093,10 @@ void Engine::LoginPlayer()
 		});
 	if (!error.empty() || !failcode.empty())
 		Exception::Throw("GameInfo prelogin failed: " + error + " (" + failcode + ")");
+
+	// Did the console menu's difficulty survive the travel?
+	if (auto info = UObject::TryCast<UGameInfo>(LevelInfo->Game()))
+		LogMessage("Level difficulty: " + std::to_string((int)info->Difficulty()) + " (requested " + url.GetOption("difficulty") + ")");
 
 	// Create viewport pawn
 	size_t numActors = Level->Actors.size();
@@ -1027,6 +1153,17 @@ void Engine::LoginPlayer()
 				LogMessage("Skipping travel transfer. Player '" + playerName + "' not found in travel info");
 		}
 	}
+
+	// The switch after loading a save arrives with the player but no items, because the saved
+	// pawn's inventory belongs to the save package rather than the map being travelled from.
+	// The engine kept its own copy at the switch; give it back here, before AcceptInventory, so
+	// the normal TravelPreAccept -> GiveTo -> AddInventory rebuild still runs for every item.
+	if (acceptedObjects.size() <= 1 && !pendingInventoryTravel.empty() && !pawn->Inventory() && CountTravelObjects(pendingInventoryTravel) > 1)
+	{
+		acceptedObjects = ActorTravelInfo::Accept(pawn, pendingInventoryTravel);
+		LogMessage("Travel: next map arrived without items - restored " + std::to_string(acceptedObjects.size() - 1) + " inventory object(s)");
+	}
+	pendingInventoryTravel.clear();
 
 	for (UObject* object : acceptedObjects)
 		CallEvent(object, EventName::TravelPreAccept);
@@ -1558,6 +1695,37 @@ void Engine::UpdateInput(float timeElapsed)
 	if (tickDebugger)
 		tickDebugger();
 
+	ConsoleGamepadState pad = consoleGamepad.Poll(timeElapsed);
+
+	if (padInputDelay > 0.0f)
+		padInputDelay = std::max(0.0f, padInputDelay - timeElapsed);
+
+	// While the game is paused (or briefly after the menu closes), nothing the pad writes
+	// can take effect - and the menu path below returns before ApplyGamepadGameplay, so a
+	// button held when it opened would stay pressed. Release everything instead.
+	if (m_GamePaused || padInputDelay > 0.0f)
+		ReleaseGamepadGameplay();
+
+	if (consoleOverlayVisible)
+	{
+		// The console overlay owns the pad while it is up; the game is paused behind it.
+		UpdateConsoleOverlay(pad);
+		return;
+	}
+
+	if (consoleMenu)
+	{
+		// While the menu is up it owns the input; the game is paused behind it.
+		UpdateConsoleMenu(pad);
+		return;
+	}
+
+	if (pad.Start)
+	{
+		OpenConsoleMenu();
+		return;
+	}
+
 	if (!viewport->Actor())
 		return;
 
@@ -1574,6 +1742,172 @@ void Engine::UpdateInput(float timeElapsed)
 			viewport->Actor()->SetFloat(it.first, it.second.Value);
 		}
 	}
+
+	ApplyGamepadGameplay(pad);
+
+}
+
+void Engine::ReleaseGamepadGameplay()
+{
+	// Nothing is held while gameplay is released (menu, pause, input delay), so the
+	// sustained rumble has to stop with the rest of the pad state.
+	SetRumbleSustain(0.0f, 0.0f);
+
+	if (viewport && viewport->Actor())
+	{
+		if (padWroteMovement)
+		{
+			viewport->Actor()->SetFloat("aStrafe", 0.0f);
+			viewport->Actor()->SetFloat("aForward", 0.0f);
+			padWroteMovement = false;
+		}
+		if (padWroteLook)
+		{
+			viewport->Actor()->SetFloat("aTurn", 0.0f);
+			viewport->Actor()->SetFloat("aLookUp", 0.0f);
+			padWroteLook = false;
+		}
+	}
+
+	auto release = [this](bool& wasDown, EInputKey key)
+	{
+		if (wasDown)
+		{
+			wasDown = false;
+			InputEvent(key, EInputType::IST_Release, 0);
+		}
+	};
+	release(padJumpDown, IK_Space);
+	release(padFireDown, IK_LeftMouse);
+	release(padAltFireDown, IK_MiddleMouse);
+	release(padPrevWeaponDown, IK_MouseWheelUp);
+	release(padNextWeaponDown, IK_MouseWheelDown);
+	release(padPrevItemDown, IK_LeftBracket);
+	release(padNextItemDown, IK_RightBracket);
+	release(padUseItemDown, IK_Enter);
+	release(padTranslatorDown, IK_F2);
+}
+
+void Engine::ApplyGamepadGameplay(const ConsoleGamepadState& pad)
+{
+	if (!viewport || !viewport->Actor() || !pad.Connected)
+	{
+		movementSpeedScale = 1.0f;
+		return;
+	}
+
+	if (padInputDelay > 0.0f)
+		return;
+
+
+	if (!padLoggedConnected)
+	{
+		padLoggedConnected = true;
+		LogMessage("Console menu: gamepad connected (XInput pad 0)");
+	}
+
+	// Movement: the keyboard binds use "Axis aStrafe/aForward Speed=+300", so the
+	// same scale makes the stick feel like the keys at full deflection.
+	const float movementScale = 6000.0f;   // measured: full tilt ~= GroundSpeed (400 uu/s)
+
+	// UE1 accelerates toward GroundSpeed and only loses speed through friction when
+	// Acceleration is zero, so a smaller axis value merely ramps back up to full speed:
+	// easing the stick back did nothing until it was centred. Bound the horizontal
+	// velocity by tilt instead, so stick position *is* speed, in both directions.
+	const float maxSpeed = 450.0f;   // a little above GroundSpeed (400); also raises the physics cap
+	movementSpeedScale = maxSpeed / 400.0f;
+
+	if (pad.LeftX != 0.0f || pad.LeftY != 0.0f)
+	{
+		// Axes stay proportional to the stick: the game normalises Acceleration, so this
+		// is what keeps a diagonal push diagonal. Only the speed is clamped below.
+		viewport->Actor()->SetFloat("aStrafe", pad.LeftX * movementScale);
+		viewport->Actor()->SetFloat("aForward", pad.LeftY * movementScale);
+		padWroteMovement = true;
+
+		const float tilt = std::min(1.0f, std::sqrt(pad.LeftX * pad.LeftX + pad.LeftY * pad.LeftY));
+		const float wantSpeed = maxSpeed * tilt;
+		vec3& velocity = viewport->Actor()->Velocity();
+		const float horizontal = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y);
+		if (horizontal > wantSpeed && horizontal > 0.0f)
+		{
+			const float scale = wantSpeed / horizontal;
+			velocity.x *= scale;
+			velocity.y *= scale;
+		}
+	}
+	else if (padWroteMovement)
+	{
+		// Give the axes back when the stick recentres, otherwise the last stick
+		// value would leave the player walking on their own.
+		viewport->Actor()->SetFloat("aStrafe", 0.0f);
+		viewport->Actor()->SetFloat("aForward", 0.0f);
+		padWroteMovement = false;
+	}
+
+	// Look: aTurn/aLookUp are per-frame rotation deltas; the Look aliases use +/-100.
+	// Sensitivity is the game's own PlayerPawn.MouseSensitivity, 5 being the default, so the
+	// slider scales the stick exactly as it scales the mouse. Inversion is not applied here:
+	// bInvertMouse is the game's setting and its look code flips the axis itself.
+	const float lookScale = std::max(0.1f, consoleMenuMouseSensitivity / 5.0f);
+	const float invert = consoleInvertLook ? -1.0f : 1.0f;
+	if (pad.RightX != 0.0f || pad.RightY != 0.0f)
+	{
+		viewport->Actor()->SetFloat("aTurn", pad.RightX * 4000.0f * lookScale);    // measured: ~168 deg/s at full tilt
+		viewport->Actor()->SetFloat("aLookUp", pad.RightY * 5000.0f * lookScale * invert);  // ~165 deg/s at full tilt
+		padWroteLook = true;
+	}
+	else if (padWroteLook)
+	{
+		viewport->Actor()->SetFloat("aTurn", 0.0f);
+		viewport->Actor()->SetFloat("aLookUp", 0.0f);
+		padWroteLook = false;
+	}
+
+		// Captured before the button edges are processed, so a trigger press can be told apart
+	// from a trigger being held down.
+	const bool fireWasDown = padFireDown;
+	const bool altFireWasDown = padAltFireDown;
+
+	// Buttons go through the normal keybinding path, so the game's own binds apply.
+	// Every edge is logged: a button that acts as two things at once is otherwise
+	// indistinguishable from a stray binding elsewhere in the input stack.
+	auto button = [this](const char* name, bool down, bool& wasDown, EInputKey key)
+	{
+		if (down == wasDown)
+			return;
+		wasDown = down;
+		LogMessage(std::string("pad button: ") + name + (down ? " down" : " up"));
+		InputEvent(key, down ? EInputType::IST_Press : EInputType::IST_Release, 0);
+	};
+
+	button("jump", pad.JumpHeld, padJumpDown, IK_Space);
+	// Alt fire sends the MiddleMouse binding (User.ini: MiddleMouse=AltFire). Writing
+	// Pawn.bAltFire directly starts nothing - the binding also runs the AltFire exec, which is
+	// what actually starts the charge.
+	button("alt fire", pad.AltFireHeld, padAltFireDown, IK_MiddleMouse);
+
+	button("fire", pad.FireHeld, padFireDown, IK_LeftMouse);
+	// LB/RB -> the wheel keys this install already binds to Prev/NextWeapon.
+	button("prev weapon", pad.PrevWeaponHeld, padPrevWeaponDown, IK_MouseWheelUp);
+	button("next weapon", pad.NextWeaponHeld, padNextWeaponDown, IK_MouseWheelDown);
+	// D-pad left/right cycle inventory (LeftBracket/RightBracket in User.ini), Y uses the item
+	// (Enter=InventoryActivate).
+	button("prev item", pad.PrevItemHeld, padPrevItemDown, IK_LeftBracket);
+	button("next item", pad.NextItemHeld, padNextItemDown, IK_RightBracket);
+	button("use item", pad.UseItemHeld, padUseItemDown, IK_Enter);
+	// View/Back opens the translator: User.ini has F2=ActivateTranslator.
+	button("translator", pad.TranslatorHeld, padTranslatorDown, IK_F2);
+	button("duck", pad.DuckHeld, padDuckDown, IK_C);
+
+	// Firing: a short pulse per trigger press, plus a steady level while a trigger is held.
+	// The pulse alone meant a held trigger rumbled once (and a charge shot, which fires
+	// nothing until release, rumbled not at all). Windows.Gaming.Input exposes only the two
+	// grip motors on an Xbox pad, so recoil is not trigger-local.
+	if (padFireDown && !fireWasDown)
+		TriggerRumble(0.35f, 0.35f, 0.05f);
+	if (padAltFireDown && !altFireWasDown)
+		TriggerRumble(0.5f, 0.5f, 0.08f);
 }
 
 void Engine::OpenWindow()
@@ -1587,7 +1921,7 @@ void Engine::OpenWindow()
 
 	std::string versionString = !LaunchInfo.gameVersionString.empty() ? " (v" + LaunchInfo.gameVersionString + ")" : "";
 
-	window->SetWindowTitle(LaunchInfo.gameName + versionString + " - Surreal Engine");
+	window->SetWindowTitle(LaunchInfo.gameName + versionString + " - Surreal X");
 	window->SetFrameGeometry(Rect::xywh(0.0, 0.0, width, height));
 	viewport->SetViewportRect(0, 0, width, height);
 
@@ -1743,6 +2077,15 @@ void Engine::OnWindowKeyDown(EInputKey key)
 		return;
 	}
 
+	// Console front end: Start/Escape opens our own menu instead of Unreal's
+	// UMenu. The key is swallowed so UnrealScript never sets bShowMenu, which is
+	// what would create UMenuRootWindow.
+	if (key == EInputKey::IK_Escape)
+	{
+		OpenConsoleMenu();
+		return;
+	}
+
 	if (engine->dxRootWindow && engine->dxRootWindow->OnWindowKeyDown(key))
 	{
 		ReleaseAllInput();
@@ -1755,6 +2098,9 @@ void Engine::OnWindowKeyDown(EInputKey key)
 void Engine::OnWindowKeyUp(EInputKey key)
 {
 	if (playingAvi)
+		return;
+
+	if (consoleMenuVisible)
 		return;
 
 	if (engine->dxRootWindow && engine->dxRootWindow->OnWindowKeyUp(key))
@@ -1993,6 +2339,1035 @@ void Engine::InputCommand(const std::string& commands, EInputKey key, int delta)
 			}
 		}
 	}
+}
+
+std::vector<Engine::SaveSlot> Engine::CollectSaveSlots()
+{
+	// List the save slots the engine can actually load: Save<N>.<ext> files in the engine's
+	// own save folder, plus the real map name SaveGameToSlot recorded in [user] SaveGame
+	// (the slot filename is not the map name).
+	std::vector<SaveSlot> saves;
+	fs::path saveFolder = packages->GetSaveFolderPath();
+	if (fs::exists(saveFolder))
+	{
+		std::string ext = "." + packages->GetSaveExtension();
+		for (char& c : ext) c = (char)std::tolower((unsigned char)c);
+
+		for (const auto& entry : fs::directory_iterator(saveFolder))
+		{
+			if (!entry.is_regular_file())
+				continue;
+
+			std::string name = entry.path().filename().string();
+			std::string lower = name;
+			for (char& c : lower) c = (char)std::tolower((unsigned char)c);
+
+			if (lower.size() <= 4 + ext.size() || lower.compare(0, 4, "save") != 0)
+				continue;
+			if (lower.compare(lower.size() - ext.size(), ext.size(), ext) != 0)
+				continue;
+
+			std::string digits = lower.substr(4, lower.size() - 4 - ext.size());
+			if (digits.empty() || digits.find_first_not_of("0123456789") != std::string::npos)
+				continue;
+
+			int slot = atoi(digits.c_str());
+			std::string mapName = packages->GetIniValue("user", "SaveGame", "MapName" + std::to_string(slot));
+			if (mapName.empty())
+				mapName = name;
+
+			saves.push_back({ slot, mapName });
+		}
+	}
+
+	std::sort(saves.begin(), saves.end(), [](const SaveSlot& a, const SaveSlot& b)
+	{
+		return a.Slot < b.Slot;
+	});
+
+	return saves;
+}
+
+void Engine::OpenConsoleMenu()
+{
+#if defined(SURREAL_CONSOLE)
+	OpenConsoleOverlay();
+	return;
+#else
+	if (consoleMenu || consoleMenuVisible)
+		return;
+#endif
+
+	consoleMenuVisible = true;
+	ReleaseAllInput();
+
+	std::vector<ConsoleMenuWindow::SaveEntry> saves;
+	for (const SaveSlot& save : CollectSaveSlots())
+		saves.push_back({ save.Slot, save.MapName });
+
+	consoleMenuWasPaused = m_GamePaused;
+	// UE1 pauses through Level.Pauser, and the frame loop mirrors that into
+	// m_GamePaused every frame. Calling SetPause() alone was undone on the next
+	// frame because Pauser stayed empty, so the game never actually stopped.
+	consoleMenuPauser = LevelInfo ? LevelInfo->Pauser() : std::string();
+	if (LevelInfo && consoleMenuPauser.empty())
+		LevelInfo->Pauser() = "Player";
+	SetPause(true);
+
+	const bool inGame = Level != nullptr;
+	consoleMenu = std::make_unique<ConsoleMenuWindow>(std::move(saves), consoleMenuMusicVolume, consoleMenuMouseSensitivity, inGame, inGame);
+	consoleMenu->OnMusicVolumeChanged = [this](int volume) { ApplyMusicVolume(volume); };
+	consoleMenu->OnMouseSensitivityChanged = [this](float sensitivity) { ApplyMouseSensitivity(sensitivity); };
+	consoleMenu->OnSaveRequested = [this](int slot) { return SaveGameFromMenu(slot); };
+	consoleMenu->Show();
+	consoleMenu->SetFocus();
+}
+
+#if defined(SURREAL_CONSOLE)
+namespace
+{
+	// Settings page rows, in drawing and navigation order.
+	enum class ConsoleOverlaySetting
+	{
+		Brightness = 0,
+		HudScale = 1,
+					FieldOfView = 2,
+			StickDeadzone = 3,
+			Vibration = 4,
+			InvertLook = 5,
+			LookSensitivity = 6,
+			AutoAim = 7,
+			AutoSwitch = 8,
+			Crosshair = 9,
+			MusicVolume = 10,
+			SoundVolume = 11,
+			Back = 12
+	};
+
+	// Fixed number of writable slots; the load page lists only the ones that exist.
+	const int MaxSaveSlots = 8;
+
+	std::string OnOff(bool value)
+	{
+		return value ? "On" : "Off";
+	}
+
+	// The engine stores volumes as 0..255; ten steps is what a stick can pick on a pad.
+	std::string VolumeLabel(int volume)
+	{
+		return std::to_string((int)(volume * 10.0 / 255.0 + 0.5)) + " / 10";
+	}
+
+	std::string OneDecimal(float value)
+	{
+		const int tenths = (int)(value * 10.0f + 0.5f);
+		return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10);
+	}
+
+	std::string Percent(float value)
+	{
+		return std::to_string((int)(value * 100.0f + 0.5f)) + "%";
+	}
+
+	std::string TwoDecimals(float value)
+	{
+		const int hundredths = (int)(value * 100.0f + 0.5f);
+		return std::to_string(hundredths / 100) + "." + (hundredths % 100 < 10 ? "0" : "") + std::to_string(hundredths % 100);
+	}
+}
+
+void Engine::BuildConsoleOverlayPage()
+{
+	consoleOverlayItems.clear();
+	consoleOverlayActions.clear();
+	consoleOverlayScroll = 0;
+
+	auto addItem = [this](const std::string& label, int action)
+	{
+		consoleOverlayItems.push_back(label);
+		consoleOverlayActions.push_back(action);
+	};
+
+	if (consoleOverlayPage == ConsoleOverlayPage::Root)
+	{
+		addItem("Resume", 0);
+		// The flyover the app boots into is a cutscene with no player control, so New game is the
+		// only route into a level - and it asks for a difficulty before it starts.
+		addItem(Level ? "New game" : "Start game", 1);
+		// Save and load next: checking a control change means getting back to the same spot.
+		addItem("Save game", 2);
+		addItem("Load game", 3);
+		addItem("Settings", 4);
+		addItem("Quit to dashboard", 5);
+	}
+	else if (consoleOverlayPage == ConsoleOverlayPage::Difficulty)
+	{
+		// Unreal Gold's four difficulties; the number is what GameInfo.Difficulty uses.
+		addItem("Easy", 0);
+		addItem("Medium", 1);
+		addItem("Hard", 2);
+		addItem("Unreal", 3);
+		addItem("Back", -1);
+	}
+	else if (consoleOverlayPage == ConsoleOverlayPage::Settings)
+	{
+		// Values are part of the label: the overlay has no column layout to align them to.
+		addItem("Brightness: " + Percent(consoleMenuBrightness), 0);
+		addItem("HUD scale: " + OneDecimal(consoleMenuHudScale) + "x", 1);
+		addItem("Field of view: " + std::to_string((int)(consoleMenuFov + 0.5f)), 2);
+		addItem("Stick deadzone: " + TwoDecimals(consoleMenuDeadzone), 3);
+		addItem("Vibration: " + (consoleVibration == 0 ? std::string("Off") : std::to_string(consoleVibration) + " / 10"), 4);
+		addItem("Look inversion: " + OnOff(consoleInvertLook), 5);
+		addItem("Look sensitivity: " + OneDecimal(consoleMenuMouseSensitivity), 6);
+		addItem("Auto aim: " + OnOff(consoleAutoAim), 7);
+		addItem("Auto weapon switch: " + OnOff(consoleAutoSwitch), 8);
+		addItem("Crosshair: " + OnOff(consoleCrosshair), 9);
+		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 10);
+		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 11);
+		addItem("Back", 12);
+	}
+	else if (consoleOverlayPage == ConsoleOverlayPage::Save)
+	{
+		// Fixed slots, so a save can overwrite an existing one. The map name comes from the
+		// ini entry SaveGameToSlot writes, which is the only place a slot's map is recorded.
+		consoleSaveSlots = CollectSaveSlots();
+		for (int slot = 0; slot < MaxSaveSlots; slot++)
+		{
+			std::string map = "empty";
+			for (const SaveSlot& save : consoleSaveSlots)
+			{
+				if (save.Slot == slot)
+					map = save.MapName;
+			}
+			addItem("Slot " + std::to_string(slot + 1) + ": " + map, slot);
+		}
+		addItem("Back", -1);
+	}
+	else
+	{
+		// Only slots that exist can be loaded, so this page is as long as the save folder is.
+		consoleSaveSlots = CollectSaveSlots();
+		if (consoleSaveSlots.empty())
+			addItem("No saves", -2);
+		for (const SaveSlot& save : consoleSaveSlots)
+			addItem("Slot " + std::to_string(save.Slot + 1) + ": " + save.MapName, save.Slot);
+		addItem("Back", -1);
+	}
+}
+
+void Engine::OpenConsoleOverlay()
+{
+	if (consoleOverlayVisible)
+		return;
+
+	consoleOverlayVisible = true;
+	consoleOverlayPage = ConsoleOverlayPage::Root;
+	consoleOverlayIndex = 0;
+	BuildConsoleOverlayPage();
+
+	// UE1 pauses through Level.Pauser, so setting the pauser and SetPause together is what
+	// actually stops the world; either one alone is undone by the next frame.
+	consoleMenuWasPaused = m_GamePaused;
+	consoleMenuPauser = LevelInfo ? LevelInfo->Pauser() : std::string();
+	if (LevelInfo && consoleMenuPauser.empty())
+		LevelInfo->Pauser() = "Player";
+	SetPause(true);
+	ReleaseAllInput();
+	LogMessage("Console menu: overlay opened");
+}
+
+void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
+{
+	if (!consoleOverlayVisible)
+		return;
+
+	// Start is the universal exit: from any page it closes the menu and resumes the game.
+	if (pad.Start)
+	{
+		CloseConsoleOverlay();
+		return;
+	}
+
+	if (pad.Back)
+	{
+		// B walks back one page instead of dropping straight into the game.
+		if (consoleOverlayPage == ConsoleOverlayPage::Settings)
+		{
+			consoleOverlayPage = ConsoleOverlayPage::Root;
+			consoleOverlayIndex = 0;
+			BuildConsoleOverlayPage();
+		}
+		else
+		{
+			CloseConsoleOverlay();
+		}
+		return;
+	}
+
+	// Wrap around: the pad's up/down repeats, so a list with a dead end is annoying.
+	const int count = (int)consoleOverlayItems.size();
+	if (count > 0)
+	{
+		if (pad.Up)
+			consoleOverlayIndex = (consoleOverlayIndex + count - 1) % count;
+		if (pad.Down)
+			consoleOverlayIndex = (consoleOverlayIndex + 1) % count;
+	}
+
+	const bool settingsPage = consoleOverlayPage == ConsoleOverlayPage::Settings;
+
+	// Left/right adjust the focused setting; confirm toggles the switches.
+	const float step = (pad.Left ? -1.0f : 0.0f) + (pad.Right ? 1.0f : 0.0f);
+	if (settingsPage && step != 0.0f)
+	{
+		switch ((ConsoleOverlaySetting)consoleOverlayIndex)
+		{
+		default:
+			break;
+		case ConsoleOverlaySetting::Brightness:
+			ApplyBrightness(consoleMenuBrightness + step * 0.05f);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::HudScale:
+			ApplyHudScale(consoleMenuHudScale + step * 0.1f);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::FieldOfView:
+			ApplyFov(consoleMenuFov + step * 5.0f);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::StickDeadzone:
+			ApplyDeadzone(consoleMenuDeadzone + step * 0.02f);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::Vibration:
+			ApplyVibration(consoleVibration + (int)step);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::InvertLook:
+			ApplyLookInversion(step > 0.0f);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::LookSensitivity:
+			ApplyMouseSensitivity(consoleMenuMouseSensitivity + step * 0.5f);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::AutoAim:
+			ApplyAutoAim(step > 0.0f);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::AutoSwitch:
+			ApplyAutoSwitch(step > 0.0f);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::Crosshair:
+			ApplyCrosshair(step > 0.0f);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::MusicVolume:
+			ApplyMusicVolume(consoleMenuMusicVolume + (int)(step * 26.0f));
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::SoundVolume:
+			ApplySoundVolume(consoleMenuSoundVolume + (int)(step * 26.0f));
+			BuildConsoleOverlayPage();
+			break;
+		}
+	}
+
+	if (!pad.Confirm)
+		return;
+
+	const int action = consoleOverlayIndex < (int)consoleOverlayActions.size() ? consoleOverlayActions[consoleOverlayIndex] : -1;
+
+	if (settingsPage)
+	{
+		switch ((ConsoleOverlaySetting)consoleOverlayIndex)
+		{
+		case ConsoleOverlaySetting::InvertLook:
+			ApplyLookInversion(!consoleInvertLook);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::AutoAim:
+			ApplyAutoAim(!consoleAutoAim);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::AutoSwitch:
+			ApplyAutoSwitch(!consoleAutoSwitch);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::Crosshair:
+			ApplyCrosshair(!consoleCrosshair);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::Back:
+			consoleOverlayPage = ConsoleOverlayPage::Root;
+			consoleOverlayIndex = 0;
+			BuildConsoleOverlayPage();
+			break;
+		default:
+			break;   // sliders only move with left/right
+		}
+		return;
+	}
+
+	if (consoleOverlayPage == ConsoleOverlayPage::Difficulty)
+	{
+		if (action == -1)
+		{
+			consoleOverlayPage = ConsoleOverlayPage::Root;
+			consoleOverlayIndex = 0;
+			BuildConsoleOverlayPage();
+		}
+		else if (action >= 0)
+		{
+			// Remembered, so the next New game opens on the same difficulty.
+			consoleDifficulty = action;
+			packages->SetIniValue("user", "SurrealConsole", "Difficulty", std::to_string(action));
+			CloseConsoleOverlay();
+			StartNewGame();
+		}
+		return;
+	}
+
+	if (consoleOverlayPage == ConsoleOverlayPage::Save)
+	{
+		if (action == -1)
+		{
+			consoleOverlayPage = ConsoleOverlayPage::Root;
+			consoleOverlayIndex = 0;
+			BuildConsoleOverlayPage();
+		}
+		else if (action >= 0 && SaveGameFromMenu(action))
+		{
+			// Stay on the page so the map name shows up in the slot it just went to.
+			BuildConsoleOverlayPage();
+		}
+		return;
+	}
+
+	if (consoleOverlayPage == ConsoleOverlayPage::Load)
+	{
+		if (action == -1)
+		{
+			consoleOverlayPage = ConsoleOverlayPage::Root;
+			consoleOverlayIndex = 0;
+			BuildConsoleOverlayPage();
+		}
+		else if (action >= 0)
+		{
+			// Unpause first, exactly as the desktop menu does before it travels.
+			CloseConsoleOverlay();
+			LogMessage("Console menu: loading save slot " + std::to_string(action));
+			try
+			{
+				LoadFromSaveFile(UnrealURL("?load=" + std::to_string(action)));
+				PossessSavedPlayer();
+				LogMessage("Console menu: loaded " + (Level && Level->package ? Level->package->GetPackageName().ToString() : std::string("?")));
+			}
+			catch (const std::exception& e)
+			{
+				// A damaged or incompatible save must not take the whole game down.
+				LogMessage(std::string("Console menu: load failed: ") + e.what());
+			}
+		}
+		return;
+	}
+
+	switch (action)
+	{
+	case 0:
+		CloseConsoleOverlay();
+		break;
+	case 1:
+		consoleOverlayPage = ConsoleOverlayPage::Difficulty;
+		consoleOverlayIndex = consoleDifficulty;
+		BuildConsoleOverlayPage();
+		break;
+	case 2:
+		consoleOverlayPage = ConsoleOverlayPage::Save;
+		consoleOverlayIndex = 0;
+		BuildConsoleOverlayPage();
+		break;
+	case 3:
+		consoleOverlayPage = ConsoleOverlayPage::Load;
+		consoleOverlayIndex = 0;
+		BuildConsoleOverlayPage();
+		break;
+	case 4:
+		consoleOverlayPage = ConsoleOverlayPage::Settings;
+		consoleOverlayIndex = 0;
+		BuildConsoleOverlayPage();
+		break;
+	case 5:
+		CloseConsoleOverlay();
+		quit = true;
+		break;
+	}
+}
+
+void Engine::CloseConsoleOverlay()
+{
+	consoleOverlayVisible = false;
+	if (LevelInfo)
+		LevelInfo->Pauser() = consoleMenuPauser;
+	SetPause(consoleMenuWasPaused);
+
+	// The button that closed the menu is still held down; ignore the pad briefly so the
+	// confirming press does not immediately act in game.
+	padInputDelay = 0.3f;
+	ReleaseAllInput();
+	LogMessage("Console menu: overlay closed");
+}
+
+void Engine::DrawConsoleMenuOverlay(RenderSubsystem& render)
+{
+	if (!consoleOverlayVisible)
+		return;
+
+	UFont* font = canvas ? canvas->SmallFont() : nullptr;
+	if (!font)
+		return;
+
+	auto text = [&](const std::string& s, const vec4& color, float x, float y)
+	{
+		float curX = x, curY = y, curXL = 0.0f, curYL = 0.0f;
+		render.DrawText(font, color, 0.0f, 0.0f, curX, curY, curXL, curYL, false, s, PF_NoSmooth | PF_Masked, false);
+	};
+
+	// There is no widget layer to draw a panel, so every line is shadowed: the scene
+	// behind it is bright and plain text would disappear into it.
+	// Text is drawn in canvas units, so HUD scale shrinks the space available: the same
+	// menu that fits at 1.0x runs off the bottom at 2.0x. Everything below is laid out from
+	// that space and the list scrolls instead of leaving the screen.
+	const float spaceY = viewport ? viewport->ViewportHeight() / render.GetUICanvasScale() : 0.0f;
+	const float rowHeight = 26.0f;
+	float y = std::min(200.0f, spaceY * 0.25f);
+	std::string title = "SURREAL X";
+	if (consoleOverlayPage == ConsoleOverlayPage::Difficulty) title += " - NEW GAME";
+	else if (consoleOverlayPage == ConsoleOverlayPage::Settings) title += " - SETTINGS";
+	else if (consoleOverlayPage == ConsoleOverlayPage::Save) title += " - SAVE GAME";
+	else if (consoleOverlayPage == ConsoleOverlayPage::Load) title += " - LOAD GAME";
+	text(title, vec4(0.0f, 0.0f, 0.0f, 1.0f), 82.0f, y + 2.0f);
+	text(title, vec4(1.0f), 80.0f, y);
+	y += 40.0f;
+
+	const float hintY = spaceY - 48.0f;
+	const int count = (int)consoleOverlayItems.size();
+	int visibleRows = (int)((hintY - 8.0f - y) / rowHeight);
+	if (visibleRows < 1)
+		visibleRows = 1;
+
+	// Follow the selection, so the stick can walk past the last visible row.
+	int first = consoleOverlayScroll;
+	if (consoleOverlayIndex < first) first = consoleOverlayIndex;
+	if (consoleOverlayIndex >= first + visibleRows) first = consoleOverlayIndex - visibleRows + 1;
+	if (count <= visibleRows) first = 0;
+	first = std::max(0, std::min(first, count - visibleRows));
+	consoleOverlayScroll = first;
+
+	const int last = std::min(count, first + visibleRows);
+	for (int i = first; i < last; i++)
+	{
+		const bool selected = i == consoleOverlayIndex;
+		const std::string label = (selected ? "> " : "  ") + consoleOverlayItems[i];
+		const vec4 color = selected ? vec4(1.0f, 0.85f, 0.2f, 1.0f) : vec4(1.0f);
+		text(label, vec4(0.0f, 0.0f, 0.0f, 1.0f), 82.0f, y + 2.0f);
+		text(label, color, 80.0f, y);
+		y += rowHeight;
+	}
+
+	// The pad has no pointer, so the bindings have to be on screen.
+	std::string hint = "A select   B resume   Start resume";
+	if (consoleOverlayPage == ConsoleOverlayPage::Difficulty)
+		hint = "A start   B back   Start resume";
+	else if (consoleOverlayPage == ConsoleOverlayPage::Settings)
+		hint = "A toggle   left/right adjust   B back   Start resume";
+	else if (consoleOverlayPage == ConsoleOverlayPage::Save || consoleOverlayPage == ConsoleOverlayPage::Load)
+		hint = "A select   B back   Start resume";
+	// Say that the list continues, so a scrolled view is not mistaken for the whole page.
+	if (last - first < count)
+		hint += "   " + std::to_string(first + 1) + "-" + std::to_string(last) + " of " + std::to_string(count);
+	text(hint, vec4(0.0f, 0.0f, 0.0f, 1.0f), 82.0f, hintY + 2.0f);
+	text(hint, vec4(0.75f, 0.75f, 0.75f, 1.0f), 80.0f, hintY);
+}
+#endif
+
+void Engine::UpdateConsoleMenu(const ConsoleGamepadState& pad)
+{
+	if (!consoleMenu)
+		return;
+
+	// The menu is frame driven, so the gamepad is polled here rather than inside a
+	// nested message loop.
+	if (pad.Up) consoleMenu->HandleInput(ConsoleMenuInput::Up);
+	if (pad.Down) consoleMenu->HandleInput(ConsoleMenuInput::Down);
+	if (pad.Left) consoleMenu->HandleInput(ConsoleMenuInput::Left);
+	if (pad.Right) consoleMenu->HandleInput(ConsoleMenuInput::Right);
+	if (pad.Confirm) consoleMenu->HandleInput(ConsoleMenuInput::Confirm);
+	if (pad.Back || pad.Start) consoleMenu->HandleInput(ConsoleMenuInput::Back);
+
+	if (!consoleMenu->IsFinished())
+		return;
+
+	ConsoleMenuResult result = consoleMenu->GetResult();
+	consoleMenu.reset();
+	consoleMenuVisible = false;
+
+	// The menu's confirm/back buttons are the game's jump/crouch, so the press that closed
+	// the menu would immediately act in game. Ignore the pad for a moment and start from the
+	// buttons' current state, so nothing fires until they are actually pressed again.
+	padInputDelay = 0.3f;
+	padJumpDown = pad.JumpHeld;
+	padFireDown = pad.FireHeld;
+	padAltFireDown = pad.AltFireHeld;
+	padPrevWeaponDown = pad.PrevWeaponHeld;
+	padNextWeaponDown = pad.NextWeaponHeld;
+	padPrevItemDown = pad.PrevItemHeld;
+	padNextItemDown = pad.NextItemHeld;
+	padUseItemDown = pad.UseItemHeld;
+	padTranslatorDown = pad.TranslatorHeld;
+
+	// Put back whatever pauser was there before the menu (normally none).
+	if (LevelInfo)
+		LevelInfo->Pauser() = consoleMenuPauser;
+	SetPause(consoleMenuWasPaused);
+
+	// The game window owned the keyboard before the menu and has to get it back.
+	if (window)
+		window->SetFocus();
+
+	ReleaseAllInput();
+
+	switch (result.Action)
+	{
+	case ConsoleMenuAction::NewGame:
+		StartNewGame();
+		break;
+	case ConsoleMenuAction::LoadGame:
+		LogMessage("Console menu: loading save slot " + std::to_string(result.SaveSlot));
+		try
+		{
+			LoadFromSaveFile(UnrealURL("?load=" + std::to_string(result.SaveSlot)));
+			PossessSavedPlayer();
+			LogMessage("Console menu: loaded " + (Level && Level->package ? Level->package->GetPackageName().ToString() : std::string("?")));
+		}
+		catch (const std::exception& e)
+		{
+			// A damaged or incompatible save must not take the whole game down.
+			LogMessage(std::string("Console menu: load failed: ") + e.what());
+		}
+		break;
+	case ConsoleMenuAction::ExitToDashboard:
+		quit = true;
+		break;
+	default:
+		break;
+	}
+}
+
+bool Engine::SaveGameFromMenu(int slot)
+{
+	if (!Level)
+		return false;
+
+	// The menu asks for a slot, so the player can overwrite a save or start a new one.
+	// The menu stays open and the game stays paused across the save.
+	const std::string description = Level->package->GetPackageName().ToString();
+	try
+	{
+		SaveGameToSlot(slot, description);
+		LogMessage("Console menu: saved slot " + std::to_string(slot) + " (" + description + ")");
+		return true;
+	}
+	catch (const std::exception& e)
+	{
+		LogMessage(std::string("Console menu: save failed: ") + e.what());
+		return false;
+	}
+}
+
+void Engine::StartNewGame()
+{
+	// Start at the campaign's first map, overridable from the user ini so an
+	// install without the default map can be pointed elsewhere.
+	std::string startMap = packages->GetIniValue("user", "URL", "StartMap", "Vortex2.unr");
+
+	// GetMaps() entries are paths, so compare bare stems: the ini value may carry
+	// the .unr extension ("Dig.unr"), which never matches a stem on its own.
+	std::string wanted = fs::path(startMap).stem().string();
+
+	std::string mapName;
+	for (auto& map : packages->GetMaps())
+	{
+		std::string candidate = fs::path(map).stem().string();
+		if (StrTools::equals_ignore_case(candidate, wanted))
+		{
+			mapName = candidate;
+			break;
+		}
+	}
+
+	if (mapName.empty())
+	{
+		LogMessage("Console menu: New Game could not find map " + startMap);
+		return;
+	}
+
+	// The difficulty travels as a URL option: GameInfo reads it while the level starts, before
+	// the pawn is spawned, which is what makes monster health and ammo match the choice.
+	LogMessage("Console menu: New Game -> " + mapName + " (difficulty " + std::to_string(consoleDifficulty) + ")");
+	ClientTravel(mapName + ".unr?difficulty=" + std::to_string(consoleDifficulty), ETravelType::TRAVEL_Absolute, false);
+}
+
+void Engine::ApplyMusicVolume(int volume)
+{
+	if (volume < 0) volume = 0;
+	if (volume > 255) volume = 255;
+
+	consoleMenuMusicVolume = volume;
+	if (audiodev)
+		audiodev->SetInstantMusicVolume((uint8_t)volume);
+	packages->SetIniValue("user", "SurrealConsole", "MusicVolume", std::to_string(volume));
+}
+
+bool Engine::IniBool(const char* section, const char* key, bool defaultValue)
+{
+	const std::string value = packages->GetIniValue("user", section, key, defaultValue ? "True" : "False");
+	if (value == "True" || value == "true" || value == "1") return true;
+	if (value == "False" || value == "false" || value == "0") return false;
+	return defaultValue;
+}
+
+void Engine::ApplyLookInversion(bool invert)
+{
+	// Applied where the look axis is written (ApplyGamepadGameplay): PlayerPawn.bInvertMouse is
+	// not consumed by this game's look code, so setting it changed nothing.
+	consoleInvertLook = invert;
+	packages->SetIniValue("user", "SurrealConsole", "InvertLook", invert ? "True" : "False");
+}
+
+void Engine::ApplyAutoAim(bool enabled)
+{
+	consoleAutoAim = enabled;
+	if (viewport && viewport->Actor())
+	{
+		if (auto pawn = UObject::TryCast<UPlayerPawn>(viewport->Actor()))
+			pawn->MyAutoAim() = enabled ? 1.0f : 0.0f;
+	}
+	packages->SetIniValue("user", "Engine.PlayerPawn", "MyAutoAim", enabled ? "1.0" : "0.0");
+}
+
+void Engine::ApplySoundVolume(int volume)
+{
+	if (volume < 0) volume = 0;
+	if (volume > 255) volume = 255;
+
+	consoleMenuSoundVolume = volume;
+	// The engine's own switch: USurrealAudioDevice scales every sound by SoundVolume / 255.
+	if (audiodev)
+		audiodev->SetInstantSoundVolume((uint8_t)volume);
+	packages->SetIniValue("user", "SurrealConsole", "SoundVolume", std::to_string(volume));
+}
+
+void Engine::ApplyMouseSensitivity(float sensitivity)
+{
+	if (!(sensitivity > 0.0f)) sensitivity = 5.0f;
+	if (sensitivity < 0.5f) sensitivity = 0.5f;
+	if (sensitivity > 20.0f) sensitivity = 20.0f;
+
+	consoleMenuMouseSensitivity = sensitivity;
+	if (viewport && viewport->Actor())
+		viewport->Actor()->MouseSensitivity() = sensitivity;
+	packages->SetIniValue("user", "Engine.PlayerPawn", "MouseSensitivity", std::to_string(sensitivity));
+}
+
+void Engine::ApplyBrightness(float brightness)
+{
+	if (!(brightness >= 0.0f)) brightness = 0.0f;
+	if (brightness > 1.0f) brightness = 1.0f;
+
+	consoleMenuBrightness = brightness;
+	// UClient.Brightness is the game's own video option: RenderSubsystem copies it onto the
+	// render device every frame and D3D11 turns it into a gamma correction, so writing the
+	// member is all it takes. 0.5 is neutral (the shader maps 0..1 to gamma 0.05..2).
+	if (client)
+		client->Brightness = brightness;
+	packages->SetIniValue("system", "Engine.SurrealClient", "Brightness", std::to_string(brightness));
+}
+
+void Engine::ApplyHudScale(float scale)
+{
+	if (!(scale >= 1.0f)) scale = 1.0f;
+	if (scale > 2.0f) scale = 2.0f;
+
+	// Read by RenderSubsystem::ResetCanvas for every canvas primitive, so the HUD, the log
+	// text and this menu all scale together.
+	consoleMenuHudScale = scale;
+	packages->SetIniValue("user", "SurrealConsole", "HudScale", std::to_string(scale));
+}
+
+void Engine::ApplyFov(float fov)
+{
+	if (!(fov >= 70.0f)) fov = 70.0f;
+	if (fov > 110.0f) fov = 110.0f;
+
+	consoleMenuFov = fov;
+	// DefaultFOV is what the game's own zoom (rifle scope, view triggers) works from, so the
+	// per-frame camera angle stays script-owned rather than overridden here.
+	if (viewport && viewport->Actor())
+	{
+		if (auto pawn = UObject::TryCast<UPlayerPawn>(viewport->Actor()))
+		{
+			pawn->DefaultFOV() = fov;
+			pawn->DesiredFOV() = fov;
+			pawn->FovAngle() = fov;
+		}
+	}
+	packages->SetIniValue("user", "Engine.PlayerPawn", "MainFOV", std::to_string(fov));
+}
+
+void Engine::ApplyDeadzone(float deadzone)
+{
+	if (!(deadzone >= 0.05f)) deadzone = 0.05f;
+	if (deadzone > 0.45f) deadzone = 0.45f;
+
+	consoleMenuDeadzone = deadzone;
+	consoleGamepad.SetStickDeadzone(deadzone);
+	packages->SetIniValue("user", "SurrealConsole", "Deadzone", std::to_string(deadzone));
+}
+
+void Engine::ApplyAutoSwitch(bool enabled)
+{
+	consoleAutoSwitch = enabled;
+	if (viewport && viewport->Actor())
+	{
+		if (auto pawn = UObject::TryCast<UPlayerPawn>(viewport->Actor()))
+			pawn->bNeverSwitchOnPickup() = !enabled;
+	}
+	packages->SetIniValue("user", "SurrealConsole", "AutoSwitch", enabled ? "True" : "False");
+}
+
+void Engine::ApplyCrosshair(bool enabled)
+{
+	consoleCrosshair = enabled;
+	packages->SetIniValue("user", "SurrealConsole", "Crosshair", enabled ? "True" : "False");
+	ApplyConsoleGameplaySettings();
+}
+
+void Engine::ApplyConsoleGameplaySettings()
+{
+	if (!viewport || !viewport->Actor())
+		return;
+
+	UPlayerPawn* pawn = UObject::TryCast<UPlayerPawn>(viewport->Actor());
+	if (!pawn)
+		return;
+
+	// Unreal 226's Pawn.bNeverSwitchOnPickup is a travel flag, so the weapon pickup code
+	// keeps honouring it across level changes.
+	pawn->bNeverSwitchOnPickup() = !consoleAutoSwitch;
+
+	// Charging: the Dispersion Pistol's alt fire sits in state AltFiring and fires nothing
+	// until it is released, so its hum follows that state rather than the trigger being held.
+	// Every other weapon's alt fire is a normal shot, which its fire sound already rumbles.
+	UWeapon* heldWeapon = pawn->Weapon();
+	const bool charging = !m_GamePaused && heldWeapon && heldWeapon->GetStateName().ToString() == "AltFiring";
+
+	// Landing: nothing in Unreal Gold's script ever sets Pawn.bJustLanded, so it is read from the
+	// physics change instead - falling, then back on the ground - and scaled by the speed the fall
+	// reached, so a step down is nothing and a long drop is a jolt.
+	const uint8_t physics = pawn->Physics();
+	if (physics == PHYS_Falling)
+	{
+		rumbleFallSpeed = std::max(rumbleFallSpeed, -pawn->Velocity().z);
+	}
+	else if (rumbleLastPhysics == PHYS_Falling)
+	{
+		if (rumbleFallSpeed > 250.0f)
+		{
+			const float jolt = std::min(0.9f, rumbleFallSpeed / 900.0f);
+			TriggerRumble(jolt, jolt, 0.1f);
+		}
+		rumbleFallSpeed = 0.0f;
+	}
+	rumbleLastPhysics = physics;
+
+	// Everything else that shakes the view arrives as a view shake: PlayerPawn.ShakeView sets
+	// shakemag and shaketimer, and the ship in the intro, nearby explosions, weapon recoil and the
+	// landing itself all go through it. The timer is tracked here as well as in the game's own
+	// ViewShake, so the pad cannot be left humming if that decay ever stops.
+	const float shakeTimer = pawn->shaketimer();
+	if (shakeTimer > rumbleShakeLeft && shakeTimer < 10.0f)
+	{
+		rumbleShakeLeft = shakeTimer;
+		rumbleShakeMag = (float)pawn->shakemag();
+	}
+	float shakeSustain = 0.0f;
+	if (!m_GamePaused && rumbleShakeLeft > 0.0f && rumbleShakeMag > 0.0f)
+		shakeSustain = std::min(1.0f, rumbleShakeMag / 500.0f);
+
+	const float sustain = std::max(charging ? 0.3f : 0.0f, shakeSustain);
+	SetRumbleSustain(sustain, sustain);
+
+	// Taking damage: there is no damage event to hook, but the health drop per frame is the
+	// same information and needs no engine changes.
+	if (rumblePawn != pawn)
+	{
+		// A new pawn after travel, a save load or a respawn starts from its own health, height
+		// and shake state.
+		rumblePawn = pawn;
+		rumbleLastHealth = pawn->Health();
+		rumbleLastPhysics = pawn->Physics();
+		rumbleFallSpeed = 0.0f;
+		rumbleShakeLeft = 0.0f;
+		rumbleShakeMag = 0.0f;
+	}
+	else
+	{
+		const int health = pawn->Health();
+		if (health < rumbleLastHealth)
+		{
+			const float damage = (float)(rumbleLastHealth - health);
+			const float intensity = std::min(1.0f, 0.3f + damage / 40.0f);
+			TriggerRumble(intensity, intensity, 0.12f);
+		}
+		rumbleLastHealth = health;
+	}
+
+	UHUD* hud = pawn->myHUD();
+	if (!hud)
+		return;
+
+	if (consoleCrosshair)
+	{
+		// UnrealHUD.DrawCrossHair returns without drawing anything when Crosshair > 5, so
+		// hiding it means parking the game's own value at 6 and restoring it on the way back.
+		if (hud->Crosshair() > 5)
+			hud->Crosshair() = consoleCrosshairStyle;
+		else
+			consoleCrosshairStyle = hud->Crosshair();
+	}
+	else if (hud->Crosshair() != 6)
+	{
+		hud->Crosshair() = 6;
+	}
+}
+
+void Engine::OnActorPlayedSound(UActor* actor, USound* sound)
+{
+	if (!sound || !viewport || !viewport->Actor())
+		return;
+
+	UPlayerPawn* pawn = UObject::TryCast<UPlayerPawn>(viewport->Actor());
+	if (!pawn)
+		return;
+
+	UWeapon* weapon = pawn->Weapon();
+	if (!weapon)
+		return;
+
+	// Only the player's own weapon: NPC fire, footsteps and pickups must stay silent.
+	if (actor != pawn && actor != weapon)
+		return;
+
+	// One rumble per shot. PlayFiring plays these on every shot, including rapid fire and
+	// the charged bolt, so this is more accurate than watching ammo or a held trigger.
+	if (sound == weapon->FireSound() || sound == weapon->AltFireSound())
+		TriggerRumble(0.4f, 0.4f, 0.04f);
+}
+
+void Engine::ApplyVibration(int intensity)
+{
+	if (intensity < 0) intensity = 0;
+	if (intensity > 10) intensity = 10;
+
+	consoleVibration = intensity;
+	if (intensity == 0)
+	{
+		// Drop the output now instead of waiting for the decay, so switching it off is felt.
+		rumbleLeft = {};
+		rumbleRight = {};
+	}
+	packages->SetIniValue("user", "SurrealConsole", "Vibration", std::to_string(intensity));
+}
+
+void Engine::TriggerRumble(float left, float right, float holdSeconds)
+{
+	if (consoleVibration <= 0)
+		return;
+
+	if (left < 0.0f) left = 0.0f;
+	if (right < 0.0f) right = 0.0f;
+
+	// Strongest pending event wins, and the hold keeps a one-frame event from being felt
+	// as a single frame of rumble.
+	rumbleLeft.Value = std::max(rumbleLeft.Value, left);
+	rumbleRight.Value = std::max(rumbleRight.Value, right);
+	rumbleLeft.Hold = std::max(rumbleLeft.Hold, holdSeconds);
+	rumbleRight.Hold = std::max(rumbleRight.Hold, holdSeconds);
+}
+
+void Engine::SetRumbleSustain(float left, float right)
+{
+	rumbleSustainLeft = std::min(1.0f, std::max(0.0f, left));
+	rumbleSustainRight = std::min(1.0f, std::max(0.0f, right));
+}
+
+void Engine::UpdateRumble(float timeElapsed)
+{
+	const float scale = consoleVibration / 10.0f;
+
+	// The view shake runs on its own clock, so the pad follows it even if the game's shaketimer
+	// handling changes.
+	if (rumbleShakeLeft > 0.0f)
+	{
+		rumbleShakeLeft -= timeElapsed;
+		if (rumbleShakeLeft <= 0.0f)
+		{
+			rumbleShakeLeft = 0.0f;
+			rumbleShakeMag = 0.0f;
+		}
+	}
+
+	auto channel = [timeElapsed](RumbleChannel& rumble)
+	{
+		if (rumble.Hold > 0.0f)
+		{
+			rumble.Hold -= timeElapsed;
+			if (rumble.Hold < 0.0f) rumble.Hold = 0.0f;
+		}
+		else if (rumble.Value > 0.0f)
+		{
+			// Roughly a quarter second tail after the hold expires.
+			rumble.Value -= timeElapsed * 4.0f;
+			if (rumble.Value < 0.0f) rumble.Value = 0.0f;
+		}
+		return rumble.Value;
+	};
+
+	const float impulseLeft = channel(rumbleLeft);
+	const float impulseRight = channel(rumbleRight);
+
+	// Quantised to tenths: the host then only writes to the pad when the level really
+	// changes, instead of on every frame of a decay.
+	auto output = [scale](float value)
+	{
+		value = std::min(1.0f, std::max(0.0f, value * scale));
+		return (float)((int)(value * 10.0f + 0.5f)) / 10.0f;
+	};
+
+	const float left = output(std::max(impulseLeft, rumbleSustainLeft));
+	const float right = output(std::max(impulseRight, rumbleSustainRight));
+
+	// Windows.Gaming.Input holds the motors at their last value, so only write when the
+	// output actually changes; that also leaves them at zero once the last event decays.
+	if (left == rumbleWrittenLeft && right == rumbleWrittenRight)
+		return;
+
+	rumbleWrittenLeft = left;
+	rumbleWrittenRight = right;
+	SurrealSetUwpVibration(left, right);
 }
 
 void Engine::SetPause(bool value)

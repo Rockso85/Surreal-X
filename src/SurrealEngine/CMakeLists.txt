@@ -806,6 +806,10 @@ set(SURREALCOMMON_SOURCES
 	SurrealEngine/UI/Editor/AboutDialog.h
 	SurrealEngine/UI/ErrorWindow/ErrorWindow.cpp
 	SurrealEngine/UI/ErrorWindow/ErrorWindow.h
+	SurrealEngine/UI/ConsoleMenu/ConsoleMenuWindow.cpp
+	SurrealEngine/UI/ConsoleMenu/ConsoleMenuWindow.h
+	SurrealEngine/UI/ConsoleMenu/ConsoleGamepad.cpp
+	SurrealEngine/UI/ConsoleMenu/ConsoleGamepad.h
 	SurrealEngine/UI/Editor/EditorMainWindow.cpp
 	SurrealEngine/UI/Editor/EditorMainWindow.h
 	SurrealEngine/UI/Editor/EditorWorkspace.cpp

@@ -1,7 +1,8 @@
 
 #include "theme_stylesheet_tokenizer.h"
-#ifdef WIN32
+#if defined(_WIN32)
 #include <string.h>
+#define strcasecmp _stricmp
 #else
 #include <strings.h>
 #endif

@@ -3,7 +3,17 @@
 #include "AudioPlayer.h"
 #include "../AudioSource.h"
 
-#ifdef WIN32
+#if defined(SURREAL_CONSOLE)
+
+// The console has no WASAPI: XAudio2 feeds the same software mixer from the same source.
+#include "../XAudio2/XAudio2AudioPlayer.h"
+
+std::unique_ptr<AudioPlayer> AudioPlayer::Create(std::unique_ptr<AudioSource> source)
+{
+	return std::make_unique<XAudio2AudioPlayer>(std::move(source));
+}
+
+#elif defined(WIN32)
 
 #include "WindowsAudioPlayer.h"
 

@@ -6,6 +6,11 @@
 #include "VM/Frame.h"
 #include <unordered_set>
 
+#if defined(SURREAL_CONSOLE)
+// Implemented by the UWP host.
+extern "C" void SurrealStageLog(const char* msg);
+#endif
+
 void LogMessage(const std::string& message)
 {
 	Logger::Get()->LogMessage(message);
@@ -61,6 +66,19 @@ void Logger::LogMessage(const std::string& message)
 				printLogDebugger(Log.back());
 		}
 	}
+#if defined(SURREAL_CONSOLE)
+	// The log file is only written on a clean shutdown, so a hard kill would leave
+	// nothing behind. Mirror every line into the stage log the console can read.
+	{
+		std::string flat = message;
+		for (char& c : flat)
+		{
+			if (c == '\n' || c == '\r')
+				c = ' ';
+		}
+		SurrealStageLog(("log: " + flat).c_str());
+	}
+#endif
 }
 
 void Logger::LogUnimplemented(const std::string& message)

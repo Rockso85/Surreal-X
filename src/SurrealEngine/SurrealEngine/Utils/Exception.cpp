@@ -7,7 +7,7 @@
 #include <sstream>
 #include <vector>
 
-#ifdef WIN32
+#if defined(WIN32) && !defined(SURREAL_CONSOLE)
 
 #include <Windows.h>
 #include <DbgHelp.h>
@@ -45,7 +45,9 @@ struct InitDbgHelp
 
 #else
 
+#if !defined(_MSC_VER)
 #warning "Exception.cpp: Unsupported Target. Exception::CaptureStackFrames() won\'t print any info on this platform."
+#endif
 
 #endif
 
@@ -54,7 +56,7 @@ std::mutex Exception::mutex;
 int Exception::CaptureStackFrames(std::ostringstream& sstream, int maxframes)
 {
 /////////////////////////////////////////////////////////////////////
-#if defined(_WIN64) && (defined(_M_X64) || defined(__x86_64__))
+#if defined(_WIN64) && (defined(_M_X64) || defined(__x86_64__)) && !defined(SURREAL_CONSOLE)
 
 	static InitDbgHelp dbgHelp;
 

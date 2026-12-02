@@ -10,6 +10,7 @@
 #include "Packages/Engine/UConsole.h"
 #include "Packages/Engine/Resources/UFont.h"
 #include "Packages/Engine/Resources/UPalette.h"
+#include "Utils/Logger.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
 #include "Packages/Engine/Subsystems/USurrealAudioDevice.h"
 #include "Packages/Extension/UPlayerPawnExt.h"
@@ -31,7 +32,13 @@ void RenderSubsystem::ResetCanvas()
 	// Scale the UI so it matches what you saw on a 1024x768 CRT monitor for Unreal and other older games.
 	// Assume 1280x960 for UT and newer.
 	int vertResolution = engine->LaunchInfo.ue1Version < 400 ? 768 : 960;
-	Canvas.uiscale = std::max((engine->viewport->ViewportHeight() + vertResolution / 2) / vertResolution, 1);
+	// The baseline above is the size this looked right at on a 768p CRT. On a TV the
+	// whole canvas is too small, and the integer division below truncated to 1x at
+	// 1080p, so the HUD was drawn at raw pixel size. Keep the baseline, make the scale
+	// fractional, and lift it: 1.4x at 1080p. This drives every canvas primitive, so
+	// HUD, log text and the canvas-drawn menus all follow it.
+	const float hudScale = engine->consoleMenuHudScale;
+	Canvas.uiscale = std::max((engine->viewport->ViewportHeight() + vertResolution / 2) / (float)vertResolution, 1.0f) * hudScale;
 
 	SceneNode frame;
 	Canvas.Frame.XB = 0;
@@ -114,6 +121,12 @@ void RenderSubsystem::PostRender()
 		CallEvent(engine->viewport->Actor(), EventName::PostRender, { ExpressionValue::ObjectValue(engine->canvas) });
 	CallEvent(engine->console, EventName::PostRender, { ExpressionValue::ObjectValue(engine->canvas) });
 	DrawTimedemoStats();
+
+#if defined(SURREAL_CONSOLE)
+	// Drawn last, so the pause menu sits on top of the HUD. The canvas is already set up
+	// for 2D text here, which is why it is not drawn from the engine's own loop.
+	engine->DrawConsoleMenuOverlay(*this);
+#endif
 	
 	if (ShowCollisionDebug)
 		DrawCollisionDebug();

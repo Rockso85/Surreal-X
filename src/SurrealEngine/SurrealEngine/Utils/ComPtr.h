@@ -1,5 +1,9 @@
 #pragma once
 
+#if defined(_WIN32)
+#include <guiddef.h> // IID for __uuidof
+#endif
+
 template<typename T>
 class ComPtr
 {

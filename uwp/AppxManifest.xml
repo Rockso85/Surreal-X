@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+    xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    IgnorableNamespaces="uap rescap">
+
+  <Identity
+      Name="SurrealUWP.Spike"
+      Publisher="CN=SurrealUWPDev"
+      Version="1.0.0.48"
+      ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Surreal X</DisplayName>
+    <PublisherDisplayName>SurrealUWPDev</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <!-- Required: the exe links the UWP CRT (/MD against lib/x64/store), which
+         lives in the VCLibs framework package. Without this dependency the
+         loader cannot resolve vcruntime140_app.dll and activation fails with
+         "The app didn't start" before any of our code runs. -->
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+    <PackageDependency
+        Name="Microsoft.VCLibs.140.00"
+        MinVersion="14.0.30035.0"
+        Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <!-- EntryPoint is mandatory whenever Executable is set (error 0x80080204 otherwise).
+         The shell activates this class via COM (phase "COM ActivateExtension"), so the
+         executable must register a real WinRT activation factory for it - a bare
+         C++/WinRT exe with only wWinMain fails here with "The app didn't start". -->
+    <Application Id="App"
+        Executable="SurrealUWP.exe"
+        EntryPoint="SurrealUWP.App">
+      <uap:VisualElements
+          DisplayName="Surreal X"
+          Description="Unreal Gold on Xbox - Surreal X"
+          BackgroundColor="#000000"
+          Square150x150Logo="Assets\Square150x150Logo.png"
+          Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+    <!-- The game data lives on the USB drive, which Xbox Dev Mode maps to E:\ (D:\ is where
+         apps are installed). Microsoft documents broadFileSystemAccess as unsupported on Xbox,
+         but the Dev Mode homebrew ports (RetroArch, Dolphin, ScummVM, XBSX2) all ship this trio
+         and read E:\ paths with plain Win32 file APIs, which is exactly what the engine does. -->
+    <rescap:Capability Name="broadFileSystemAccess" />
+    <uap:Capability Name="removableStorage" />
+    <rescap:Capability Name="expandedResources" />
+  </Capabilities>
+</Package>
