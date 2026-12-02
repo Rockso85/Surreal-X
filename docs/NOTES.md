@@ -36,21 +36,29 @@ polygons have no tangents and the engine keeps no per-pixel normal, and the deri
 stable inside a polygon. The normal is flipped to face the camera because winding differs between
 polygons, then the frame is re-orthonormalised with `cross`.
 
-- Height: an eight step occlusion march along the view ray in tangent space, with the hit depth
-  refined between the last two samples and centred on the mean height. Heights are stretched
-  from the pack's 0.2..0.75 range to 0..1 before the march; the ray starts at the surface and
-  the first step where the height field rises above it is the visible texel, so a raised brick
-  hides the mortar behind it. Earlier attempts were rejected: a single offset of at most 0.02 UV
-  was invisible, and a six step march without refinement quantised almost every pixel to the
-  same step (the data clusters near 0.5), so the texture appeared to slide outwards. The march
-  length comes from the `Relief intensity` slider (0.02..0.12 UV, default 0.5 -> 0.07) and fades
-  out past 2500 view units. It needs no lighting.
+- Height: a six step occlusion march along the view ray in tangent space, with the hit depth
+  refined between the last two samples. Heights are stretched from the pack's 0.2..0.75 range to
+  0..1 first; the ray enters at the surface (depth 0) and walks down to the base while the UV
+  follows the view direction, and the first step where the height field rises above the ray is
+  the visible texel. Only recessed texels move, which is what reads as depth. The depth is a few
+  percent of the texture (0.004..0.032 UV from the `Relief intensity` slider, default 0.5 ->
+  0.018) and fades out past 1200 view units.
+
+  Three earlier versions were rejected. A single offset of at most 0.02 UV was invisible. A six
+  step march without refinement quantised almost every pixel to the same step (the data clusters
+  near 0.5), so the texture slid outwards. Centring the hit depth on the mean height (1.0.9 and
+  1.1.0) moved mortar and bricks in opposite directions by half the depth, which warps the whole
+  diffuse instead of adding relief: it reads as the texture being pushed out or shrunk, and gets
+  worse with the slider. Keeping the base plane at the mortar is the fix.
 - Normal: the map is unswizzled from BC1 RGB with the slope doubled (the pack's maps are gentle:
   red and green sit within a few levels of 128), Z reconstructed and transformed into view space.
-  With per-pixel lighting on it is shaded against the level's lights (below); with the switch off
-  it falls back to a light direction built from the eye vector plus a screen space offset (up and
-  left). The ratio against the unperturbed normal is clamped to 0.55..1.7 so flat areas keep
-  their original brightness and no surface can go black.
+  With per-pixel lighting on it is shaded against the level's lights (below). With no light in
+  range the fallback is a fixed direction in tangent space, not the old camera-anchored light: a
+  direction built from the eye vector is view dependent, so it reads as a specular highlight
+  sliding over the wall rather than as relief, and most Unreal lighting is baked into the
+  lightmap, so the fallback covered most surfaces. The ratio against the unperturbed normal is
+  clamped to 0.75..1.3 and blended at 0.8 so flat areas keep their brightness, and with the
+  switch off no relief shading is applied at all.
 Per-pixel lighting from the level's lights.
 
 `LightSystem::CollectSurfaceLights` walks `LightActorTree::CollectLights` around the polygon's own
@@ -87,8 +95,9 @@ particles, decals and anything else that does not ask keep vertex lighting. Poly
 gained a world-space `Normal` (the visible mesh already computed it for the vertex light), which
 the scene vertex layout passes through `AttrNormal`; the shader rotates it with `ObjectToView`,
 interpolates it, and evaluates the same formula as `VertexLight::GetVertexLight` per pixel, with
-`abs(N.L)` for two-sided polygons. The vertex colour is set to white for those draws so the light
-is not applied twice, and `PackAmbient.rgb` carries the ambient colour with `.a` the scale glow.
+`abs(N.L)` for two-sided polygons. The result is blended 65/35 with the CPU vertex light rather
+than replacing it, so an actor's overall brightness does not jump when the switch is on;
+`PackAmbient.rgb` carries the ambient colour with `.a` the scale glow.
 Cost is up to eight lights per pixel on actor pixels; the switch turns it off.
 
 Known limits: eight lights per surface or actor (the strongest by colour times attenuation win),
