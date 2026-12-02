@@ -278,6 +278,14 @@ public:
 	void CloseConsoleOverlay();
 	void DrawConsoleMenuOverlay(RenderSubsystem& render);
 
+	// Map loads block the game loop; the frame drawn just before one carries this state.
+	void BeginLoadingScreen(const std::string& mapLabel);
+	void EndLoadingScreen();
+	void DrawLoadingOverlay(RenderSubsystem& render);
+	bool loadingScreenVisible = false;
+	std::string loadingScreenLabel;
+	unsigned long long loadingScreenStartMs = 0;
+
 	UFloatProperty* floatprop = nullptr;
 
 	double TotalTime = 0.0;

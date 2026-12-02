@@ -10,6 +10,7 @@ extern "C" void SurrealStageLog(const char* msg);
 #include "Utils/File.h"
 #include "Utils/StrTools.h"
 #include "Utils/SHA1Sum.h"
+#include <chrono>
 #include "Render/RenderSubsystem.h"
 #include "Package/PackageManager.h"
 #include "Package/ObjectStream.h"
@@ -123,6 +124,27 @@ Engine::~Engine()
 	Logger::Get()->SaveLogAsPlaintext((Directory::localAppData() / "SurrealEngine/SE-Log-LastRun.txt").string());
 
 	engine = nullptr;
+}
+
+static std::string MapLabelFromURL(const std::string& url)
+{
+	std::string label = url;
+	size_t query = label.find('?');
+	if (query != std::string::npos)
+		label = label.substr(0, query);
+	size_t slash = label.find_last_of("/\\");
+	if (slash != std::string::npos)
+		label = label.substr(slash + 1);
+	size_t dot = label.find_last_of('.');
+	if (dot != std::string::npos)
+		label = label.substr(0, dot);
+	return label.empty() ? std::string("map") : label;
+}
+
+static unsigned long long NowMilliseconds()
+{
+	using namespace std::chrono;
+	return (unsigned long long)duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
 void Engine::Run()
@@ -343,14 +365,18 @@ void Engine::Run()
 					// Passes the level's own TravelInfo back in, so it means to preserve it.
 					ClientTravelInfo.TravelType = ETravelType::TRAVEL_Relative;
 					pendingInventoryTravel.clear();
+					BeginLoadingScreen(MapLabelFromURL(LevelInfo->URL.Map));
 					LoadMap(LevelInfo->URL, Level->TravelInfo);
+					EndLoadingScreen();
 					LoginPlayer();
 				}
 				else if (LevelInfo->bNextItems())
 				{
 					ClientTravelInfo.TravelType = ETravelType::TRAVEL_Relative;
 					CaptureTravelInventory();
+					BeginLoadingScreen(MapLabelFromURL(UnrealURL(LevelInfo->URL, LevelInfo->NextURL()).Map));
 					LoadMap(UnrealURL(LevelInfo->URL, LevelInfo->NextURL()), CreateTravelInfo(true));
+					EndLoadingScreen();
 					LoginPlayer();
 				}
 				else
@@ -358,7 +384,9 @@ void Engine::Run()
 					// Deliberately carries nothing - it passes no travel info at all.
 					ClientTravelInfo.TravelType = ETravelType::TRAVEL_Absolute;
 					pendingInventoryTravel.clear();
+					BeginLoadingScreen(MapLabelFromURL(UnrealURL(LevelInfo->URL, LevelInfo->NextURL()).Map));
 					LoadMap(UnrealURL(LevelInfo->URL, LevelInfo->NextURL()), {});
+					EndLoadingScreen();
 					LoginPlayer();
 				}
 			}
@@ -366,14 +394,18 @@ void Engine::Run()
 
 		if (ClientTravelInfo.URL.HasOption("restart"))
 		{
+			BeginLoadingScreen(MapLabelFromURL(LevelInfo->URL.Map));
 			LoadMap(LevelInfo->URL, Level->TravelInfo);
+			EndLoadingScreen();
 			LoginPlayer();
 		}
 
 		if (ClientTravelInfo.URL.HasOption("load"))
 		{
 			UnrealURL url(ClientTravelInfo.URL);
+			BeginLoadingScreen("saved game");
 			LoadFromSaveFile(url);
+			EndLoadingScreen();
 			PossessSavedPlayer();
 		}
 
@@ -388,7 +420,9 @@ void Engine::Run()
 				CaptureTravelInventory();
 			else
 				pendingInventoryTravel.clear();
+			BeginLoadingScreen(MapLabelFromURL(url.Map));
 			LoadMap(url, CreateTravelInfo(ClientTravelInfo.TransferItems));
+			EndLoadingScreen();
 			LoginPlayer();
 		}
 
@@ -660,6 +694,73 @@ void Engine::UpdateAudio()
 {
 	audiodev->SetViewport(viewport);
 	audiodev->Update();
+}
+
+void Engine::BeginLoadingScreen(const std::string& mapLabel)
+{
+#if defined(SURREAL_CONSOLE)
+	// A map load blocks the game loop for about a second and the compositor keeps showing
+	// the last presented frame, so the game looks frozen on the frame that triggered the
+	// switch. Present one frame with the destination on it before the load starts; the
+	// overlay stays up until EndLoadingScreen, once the new map and its player exist.
+	if (!render || !window || !Level || !LevelInfo)
+		return;
+	if (loadingScreenVisible)
+		return;
+	loadingScreenLabel = mapLabel;
+	loadingScreenStartMs = NowMilliseconds();
+	loadingScreenVisible = true;
+	LogMessage("Loading screen: " + mapLabel);
+	render->DrawGame(0.0f);
+#else
+	(void)mapLabel;
+#endif
+}
+
+void Engine::EndLoadingScreen()
+{
+#if defined(SURREAL_CONSOLE)
+	if (!loadingScreenVisible)
+		return;
+	loadingScreenVisible = false;
+	LogMessage("Map load took " + std::to_string(NowMilliseconds() - loadingScreenStartMs) + " ms (" + loadingScreenLabel + ")");
+#endif
+}
+
+void Engine::DrawLoadingOverlay(RenderSubsystem& render)
+{
+#if defined(SURREAL_CONSOLE)
+	if (!loadingScreenVisible)
+		return;
+
+	UFont* font = canvas ? canvas->SmallFont() : nullptr;
+	if (!font)
+		return;
+
+	auto text = [&](const std::string& s, const vec4& color, float x, float y)
+	{
+		float curX = x, curY = y, curXL = 0.0f, curYL = 0.0f;
+		render.DrawText(font, color, 0.0f, 0.0f, curX, curY, curXL, curYL, false, s, PF_NoSmooth | PF_Masked, false);
+	};
+
+	// Canvas units, same as the menu overlay, so HUD scale moves this with everything else.
+	const float spaceY = viewport ? viewport->ViewportHeight() / render.GetUICanvasScale() : 720.0f;
+	float y = spaceY * 0.42f;
+
+	const std::string title = "SURREAL X";
+	const std::string line = "LOADING " + loadingScreenLabel;
+	const vec4 shadow(0.0f, 0.0f, 0.0f, 1.0f);
+	text(title, shadow, 82.0f, y + 2.0f);
+	text(title, vec4(1.0f), 80.0f, y);
+	y += 46.0f;
+	text(line, shadow, 82.0f, y + 2.0f);
+	text(line, vec4(1.0f, 0.85f, 0.2f, 1.0f), 80.0f, y);
+	y += 34.0f;
+	text("The map is loading - this takes a moment.", shadow, 82.0f, y + 2.0f);
+	text("The map is loading - this takes a moment.", vec4(0.75f, 0.75f, 0.75f, 1.0f), 80.0f, y);
+#else
+	(void)render;
+#endif
 }
 
 void Engine::ClientTravel(const std::string& newURL, ETravelType travelType, bool transferItems)

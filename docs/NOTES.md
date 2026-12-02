@@ -1,0 +1,603 @@
+# Engineering notes
+
+Development history, platform traps and measurements for the Surreal X port. The
+[README](../README.md) is the user-facing document; read this one before changing the engine,
+the UWP host or the console UI.
+
+Paths and package names written as `SurrealUWP.Spike` come from builds before 1.0.1, when the
+package identity was renamed to `Rockso85.SurrealX`. The findings are unchanged.
+
+## Environment traps (all cost real time)
+
+1. `vcvars64.bat` **hangs** on this machine — `uwp/build.sh` sets `INCLUDE`/`LIB`/`PATH` directly.
+2. Git Bash rewrites `/ZW`, `/nologo`, `/MD` into paths → `MSYS2_ARG_CONV_EXCL='*'` is required
+   or `cl` silently ignores switches.
+3. This VS install has **no x64 `platform.winmd`** (only x86), so **C++/CX cannot build x64**.
+   C++/WinRT is the only option; generate the projection from
+   `UnionMetadata/<ver>/Windows.winmd` with `cppwinrt.exe`.
+4. Manifest `EntryPoint` is **mandatory** with `Executable`, and the shell activates that class
+   over COM (`COM ActivateExtension`). The exe must export `DllGetActivationFactory`
+   (`uwp/src/factory.cpp`); a bare `wWinMain` exe fails with "The app didn't start".
+5. UWP CRT comes from the VCLibs framework package — the manifest must declare
+   `PackageDependency Microsoft.VCLibs.140.00` (after `TargetDeviceFamily`; schema order matters)
+   or activation fails with no diagnostics.
+6. UWP windows are owned by `ApplicationFrameHost` (no `MainWindowHandle`): capture by title,
+   and `GetWindowTextW` needs `CharSet = CharSet.Unicode`.
+7. `ApplicationView::TryResizeView` is refused on desktop; `TryEnterFullScreenMode` only works
+   **after** the window is activated.
+8. `cl /Fo<dir>` exits 0 and writes **nothing** when given a directory path here - a whole build
+   can report success with no objects. Always pass the explicit object file, and check it exists.
+9. A source list written from Python in text mode gets CRLF, so `xargs`/`cl` see `Engine.cpp`
+   and report `unrecognized source file type '...Engine.cpp?'` with exit 0. Write it with
+   `newline=""`.
+10. **A packaged exe must export its activation factory.** The manifest activates
+    `EntryPoint="SurrealUWP.App"`, so the shell looks up `DllGetActivationFactory` in the exe.
+    Passing `/EXPORT:` through `cl` does not work here (cl drops it with D9002), which produces a
+    package that installs cleanly and then does not start at all. `uwp/src/factory.cpp` now exports
+    it with `#pragma comment(linker, ...)`; `dumpbin /exports` is the check before deploying.
+
+**Session A — UWP window backend (in progress)**
+- `SurrealWidgets/src/window/uwp/uwp_display_window.{h,cpp}`: a `DisplayWindow`
+  implementation over `CoreWindow` — geometry/DPI from `DisplayInformation`, input from
+  `KeyDown`/`KeyUp` (VirtualKey → `InputKey`, `KeyStatus.ScanCode` → `RawKeycode`),
+  `CharacterReceived` → UTF-8 key chars, pointer events → mouse, `SizeChanged` →
+  `OnWindowGeometryChanged`, one-shot timers from `ThreadPoolTimer`.
+- Wired into `DisplayBackend::TryCreateBackend()` (UWP branch runs first, no fallback) plus a
+  new `IsUwp()`; `CMakeLists.txt` gained `ENABLE_UWP` selecting the UWP sources instead of the
+  Win32 ones.
+- Verified with `uwp/check-backend.sh` (compiles the backend for `WINAPI_FAMILY_APP`,
+  exit 0) and `uwp/check-widgets.sh`: **48 of 48** SurrealWidgets core translation units
+  compile for the UWP toolchain, including `widget.cpp`, `canvas.cpp`, `font.cpp` and the
+  whole widget set. Two portability fixes were needed: `theme_stylesheet_tokenizer.cpp`
+  gated on `WIN32` (not defined by raw cl; now `_WIN32`) and used POSIX `strcasecmp`
+  (now `_stricmp` on Windows).
+- **The D3D11 render device now compiles for UWP with zero errors.** Portability work in
+  `RenderDevice/D3D11/D3D11RenderDevice.cpp` (all guarded, desktop path untouched):
+  `GetWindowHandle()` returns null on UWP (no HWND); desktop resolution comes from the window
+  instead of GDI `GetDC`/`GetDeviceCaps`; the refresh rate defaults to 60 instead of
+  `EnumDisplaySettings`/`DEVMODE` (twice); and the legacy
+  `D3D11CreateDeviceAndSwapChain` fallback is compiled out, because that API is desktop-only —
+  packaged apps must use `D3D11CreateDevice` + `CreateSwapChainForCoreWindow`, which is what the
+  device already does when the CoreWindow is registered. `Utils/ComPtr.h` now includes
+  `<guiddef.h>` for `IID`.
+- Desktop engine rebuilt after these shared-header edits: clean (`EXIT=0`).
+
+**UWP engine compile: in progress.** `uwp/build-engine-uwp.sh` extracts the source lists from the
+project's CMake files (engine, `SurrealWidgets` incl. the UWP backend, `SurrealGPU`, openmpt) and
+compiles them with raw `cl` against the full-trust desktop API family (`WINAPI_FAMILY_DESKTOP_APP`, static CRT) - the model Xbox homebrew ports use - and links
+`SurrealUWP.exe`: **402 of 403** translation units compile, with zero link errors.
+
+The remaining failures are include-path plumbing, not engine code: openmpt needs its own include
+roots and `/std:c++20` (`openmpt/all/BuildSettings.hpp`, designated initializers), `SurrealGPU`
+wants Vulkan/glslang/volk headers, and ALSA, `sys/socket.h`, `AL/al.h` and the system dialog
+headers are desktop-only backends that UWP will not use. The engine core itself - including
+`Engine.cpp`, the D3D11 renderer and the UWP display backend - compiles clean.
+
+CMake cannot generate the UWP build on this machine: `-DCMAKE_SYSTEM_NAME=WindowsStore` fails in
+its own `VCTargetsPath` probe because the VS BuildTools install has no WindowsStore platform (only
+Win32/x64/ARM/ARM64). The store CRT/import libs do exist, which is what the raw-`cl` path uses.
+
+Still to do for a running UWP game: finish the include/flag parity, link the objects into a
+packaged exe (the engine's `wWinMain` in `MainGame.cpp` needs replacing with the host's `App` and
+activation factory, as in `uwp/src`), `SurrealVideo` linking/`LoadPackagedLibrary`, packaged file
+I/O and the content folder path. (Audio is done - see the XAudio2 section; the 278 OpenAL calls in
+`Audio/OpenAL/*` are desktop only and are not compiled for the console.)
+### Game data on the console
+
+Xbox Dev Mode maps the **USB drive to `E:\`** (`D:\` is where installed apps live), so the game
+folder goes on the stick as `E:\Unreal` with the normal Unreal Gold layout - `System\`, `Maps\`,
+`Textures\`, `Sounds\`, `Music\` and the `.u` packages. `scripts/copy-game-to-usb.sh <letter>`
+copies it from `C:\Heroic\Unreal Gold` and verifies the layout; the drive must be **NTFS** for
+Dev Mode. No game data is bundled with the package - the engine only reads it, saves are written
+next to the game.
+
+`GameApp.cpp` defaults `--gamedir` to `E:\Unreal` in UWP builds (there is no command line on the
+console), and the manifest declares the Dev Mode homebrew capability set: `runFullTrust`,
+`broadFileSystemAccess`, `removableStorage` and `expandedResources`. Microsoft documents
+`broadFileSystemAccess` as unsupported on Xbox, but the Dev Mode ports (RetroArch, Dolphin,
+ScummVM, XBSX2) all ship this trio and read `E:\` with plain Win32 file APIs, which is what the
+engine does.
+### What the console build leaves out
+
+The package carries the engine, the widgets UI, D3D11 and WinSock. These parts are excluded, with
+the engine guarded so it degrades instead of crashing:
+
+* `SurrealVideo` - video playback returns early (`VideoPlayer.cpp`, `SURREAL_CONSOLE`).
+* nothing - the console compiles `openmpt` too, which is what decodes the `.umx` tracker music Unreal
+  Gold ships. MP3/FLAC/OGG/WAV use the same decoders as the desktop build.
+* `Audio/OpenAL` - desktop only. `Audio/AudioPlayer` is now compiled for the console, with
+  `Audio/XAudio2/XAudio2AudioPlayer` as its sink (see the audio section).
+* Vulkan/OpenGL renderers and `SurrealGPU` - D3D11 is the only device.
+
+`uwp/src/engine_entry.cpp` is the boundary: the WinRT host calls `SurrealConsoleMain()`, which runs
+`GameApp::main` with `--gamedir=E:\Unreal --url=Unreal.unr --noentrymap`. `SurrealEngine.pk3` ships
+next to the exe because the widget fonts and styles load from it. Runtime diagnostics land in
+`%LOCALAPPDATA%\Packages\SurrealUWP.Spike_9k9pntrdg00cg\LocalState\surreal-uwp.log`.
+
+### Xbox only runs UWP AppContainer apps
+
+Packing the engine as a full-trust desktop app (`EntryPoint="Windows.FullTrustApplication"`,
+mediumIL) installs fine and then refuses to launch with **0x87E10006** - the console treats that
+app type as unsupported. The working homebrew ports on Xbox Dev Mode (RetroArch, XBSX2, ScummVM,
+dosbox-pure) are all UWP AppContainer apps that declare `broadFileSystemAccess` + `runFullTrust`
++ `expandedResources`. This build follows them:
+
+* compiled with `WINAPI_FAMILY_APP` against the store CRT, so the imports are `api-ms-win-core-*`,
+  `d3d11`, `WS2_32` and `VCRUNTIME140_APP.dll`, all loadable inside a container;
+* `Utils/File.cpp` maps `CreateFile` to `CreateFile2` (the container API set has `CreateFile2`,
+  `DeleteFileW`, `GetFileAttributesExW` and `FindFirstFileExW`, but not bare `CreateFile`);
+* `Directory::localAppData()` returns the package `LocalState` folder instead of a shell32 known
+  folder;
+* dbghelp stack traces, `CrashReporter`, the Win32 window backend and the file dialogs are out;
+  the shell owns the CoreWindow and the engine swaps into it.
+
+### Where the console build stops today
+
+The app activates, takes the CoreWindow, sizes it to 1920x1080, enters full screen, loads the widget
+resources, recognises `E:\Unreal` and constructs the engine. The USB drive is visible to the
+container: the host logs `probe E:\ attrs=0x16` and `probe E:\Unreal attrs=0x10` (directories), so
+`broadFileSystemAccess` is enough once the app is started from the dashboard.
+
+It used to stop at `stage: opening window` with `Render API not available on this platform`:
+`LauncherSettings` defaults `RenderDevice::Type` to **Vulkan** and the console has no launcher to
+change it, while D3D11 is the only backend compiled into this target. `GameWindow::Create` now
+forces `RenderAPI::D3D11` on console builds - the API is not cosmetic, the window uses it to decide
+how it presents.
+
+With D3D11 selected the next stop was `Could not init D3D11RenderDevice`, with the engine log ending
+at `D3D11Drv: Updating SwapChain size to 1920 x 1080`. The device, the shaders and every scene pass
+had been created by then; the failure was `ResizeBuffers`. Both `UpdateSwapChain` and the fullscreen
+branch of `SetRes` passed `DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH` (plus tearing), but a CoreWindow
+swap chain is created with `Flags = 0`, and DXGI rejects a flags mismatch with `E_INVALIDARG`. Both
+sites now call `GetSwapChainFlags()`, which returns 0 for `WINAPI_FAMILY_APP`, and a failed resize
+logs its HRESULT instead of returning silently.
+
+Two diagnostics earned this: the host probes `E:\` and `E:\Unreal` with `GetFileAttributesW` before
+starting the engine, and a startup exception is written to the stage log as well. The latter exists
+because an earlier crash in this same spot was not the folder scan at all - it was
+`Widget::GetFrameGeometry` faulting on a null `this` (`reading address 0x8`) inside
+`ErrorWindow::ExecModal`, which builds a dialog parented to a window that does not exist yet and so
+hid every real error behind an access violation. On console `ExecModal` now returns immediately and
+logs `fatal: <message>`.
+
+The engine boot path is instrumented: `SurrealStageLog` (in
+`uwp/src/engine_entry.cpp`) appends a line per stage, and `SetUnhandledExceptionFilter` records the
+exception code, the faulting module and its offset, and for access violations whether it was a
+read or a write and at which address. The stage list runs from `entry: console main entered`
+through `gameapp: ...` and `stage: ...` to `stage: entering game loop`, so the last line before
+the `CRASH:` line identifies the subsystem to fix.
+
+Stage markers go to the package LocalState log, which is what `SurrealSetStageLogPath` hands to
+the logger; `E:\surreal-uwp-stage.log` is only a fallback for when no path has been set. (Until
+1.0.0.15 the function ignored the handed path and wrote to `E:` only, which is why the LocalState
+log showed nothing but the host's own `[SurrealUWP]` lines.)
+
+### Reading the log without touching the console
+
+Device Portal on this console needs no authentication, so `uwp/portal.py` reads the files
+directly (the portal wants the full package name, not the family name):
+
+    python uwp/portal.py packages Surreal            # full names of installed builds
+    python uwp/portal.py get <fullname> LocalState/surreal-uwp.log
+    python uwp/portal.py ls  <fullname> LocalState
+
+The same file is reachable at
+`Q:\Users\UserMgr0\AppData\Local\Packages\SurrealUWP.Spike_9k9pntrdg00cg\LocalState` from a
+network share. The portal serves package listings and the file API anonymously; only installs over
+its REST API need credentials, so deploys still go through `WinAppDeployCmd`.
+### Console menu
+
+Menu/Start opens an engine-drawn overlay (`DrawConsoleMenuOverlay`, called from `PostRender`)
+because a second top-level widget window cannot exist in an AppContainer. The world is paused
+behind it through `Level.Pauser` plus `SetPause`, and the pad is released on open so a held button
+cannot stay down.
+
+- Root page: Resume, New game, Save game, Load game, Settings, Quit to dashboard. The boot
+  flyover is a cutscene with no player control, so New game is the only route into gameplay.
+- New game asks for a difficulty first (Easy, Medium, Hard, Unreal - `GameInfo.Difficulty` 0..3).
+  The choice is remembered in `[SurrealConsole] Difficulty` and travels as `?difficulty=N` on the
+  map URL, so the game has it while the level starts, before any pawn is spawned.
+- Save page: eight fixed slots, labelled with the map each one holds, A overwrites. Load page: only
+  the slots that exist. Both drive the same engine paths the desktop widget menu uses
+  (`SaveGameToSlot`, `LoadFromSaveFile` + `PossessSavedPlayer`) and saves land in the engine's save
+  folder next to the game, so a console save and a desktop save are the same file.
+- Settings page: brightness, HUD scale, field of view, stick deadzone, vibration, look
+  inversion, look sensitivity, auto aim, auto weapon switch, crosshair, music volume, sound
+  volume, back.
+  Left/right adjusts, A toggles the switches, B goes back a page, up/down wrap.
+- The overlay is titled SURREAL X and lays itself out from the canvas height
+  (`ViewportHeight / Canvas.uiscale`). Raising the HUD scale shrinks that space, so the list
+  scrolls to keep the highlight on screen and the hint line says which rows are showing
+  ("4-11 of 13") instead of the page running off the bottom.
+- Start closes the menu and resumes from either page; on the root page B does the same. Closing
+  ignores the pad for 0.3 s so the press that closed the menu does not act in game.
+
+Sensitivity and auto aim are the game's own settings, so the menu cannot disagree with the rest of
+the engine: sensitivity is `PlayerPawn.MouseSensitivity` with 5 as the 1x point (the pad's look rate
+is scaled by it) and auto aim is `PlayerPawn.MyAutoAim`. Both persist in `User.ini` under
+`[Engine.PlayerPawn]`, the keys `UPlayerPawn::LoadProperties` reads.
+
+Look inversion is ours, `[SurrealConsole] InvertLook`, default off. `PlayerPawn.bInvertMouse` is the
+setting the game's own options screen writes, but this install's look code does not consume it -
+the toggle did nothing until the engine started negating `aLookUp` itself in
+`ApplyGamepadGameplay`.
+
+Brightness is `UClient.Brightness` (`[Engine.SurrealClient] Brightness` in `Unreal.ini`, 0..1 with
+0.5 neutral) - the same value Unreal's own video options write. `RenderSubsystem` copies it onto the
+render device every frame and D3D11 turns it into a gamma correction, so the slider is all that was
+missing. HUD scale multiplies `Canvas.uiscale` (`[SurrealConsole] HudScale`, 1.4 was the hardcoded
+value before), which drives the HUD, the log text and this menu together; the overlay therefore
+reads it back (`RenderSubsystem::GetUICanvasScale`) to work out how many rows fit. Field of view writes
+`PlayerPawn.DefaultFOV` plus the `[Engine.PlayerPawn] MainFOV` key `UPlayerPawn::LoadProperties`
+reads, so the rifle scope and view triggers keep zooming from the new base instead of being
+overridden. Stick deadzone replaces the fixed 0.22 radial deadzone (`[SurrealConsole] Deadzone`).
+
+Auto weapon switch clears `Pawn.bNeverSwitchOnPickup`, the game's own `travel` flag, so pickups
+stop switching weapons and the choice survives level changes. Crosshair off parks `HUD.Crosshair`
+at 6, which `UnrealHUD.DrawCrossHair` treats as "draw nothing" (it returns for any value above 5);
+the last style between 0 and 5 is remembered and restored when it is turned back on. Both are
+written every frame because travel and save loads create a new pawn and HUD.
+
+Vibration (0-10, 0 off) drives the pad through `SurrealSetUwpVibration`, which the UWP backend
+implements next to the pad object it already polls. Each event feeds it: every shot (the
+weapon's own fire sound, caught in `PlaySound`, so a held trigger only rumbles when it actually
+fires something), charging (the Dispersion Pistol's `AltFiring` state holds a hum until the
+bolt is released), taking damage (scaled by the health lost that frame), landing, and any view
+shake the game asks for. Landing is read from the physics (falling, then back on the ground,
+scaled by the speed the fall reached) because nothing in Unreal Gold's script sets
+`Pawn.bJustLanded`. The view shake is `PlayerPawn.ShakeView`, which sets `shakemag`/`shaketimer`
+and is what the intro's ship, explosions, weapon recoil and landing all use; the engine tracks
+that timer and decays it itself, so the pad cannot be left humming. Windows.Gaming.Input exposes only the two grip motors on an Xbox
+pad, so recoil is not trigger-local. The engine writes the motors only when the value changes,
+and the backend zeroes them when the pad detaches and when the window is destroyed - the pad
+otherwise keeps its last speed. Vibration is persisted in `[SurrealConsole] Vibration`.
+
+Volumes are ours: `[SurrealConsole]` `MusicVolume` and `SoundVolume`, stored 0..255 and displayed
+as 0..10. Both go through the engine's own paths (`USurrealAudioDevice::SetInstantMusicVolume` /
+`SetInstantSoundVolume`), which scale the music stream and every sound effect.
+
+### Audio (XAudio2)
+
+The console build compiles `Audio/AudioPlayer` - the platform neutral software mixer - and gives it
+an XAudio2 sink instead of WASAPI (`Audio/XAudio2/XAudio2AudioPlayer.cpp`). Everything above the
+sink is the desktop code, so the decoders (MP3/FLAC/OGG/WAV), 3D distance gain, panning, doppler and
+the volume model behave exactly as they do on desktop. `AudioDevice::Create` returns
+`AudioPlayerDevice` on the console for that reason; `NullAudioDevice` is no longer selected.
+
+The contract is a single method: `AudioMixerSource` pulls `ReadSamples(float*, count)` of 48 kHz
+stereo interleaved floats. The sink keeps four 512-frame buffers (~11 ms each) submitted on one
+`IXAudio2SourceVoice`; a small thread refills a buffer whenever fewer than four are queued, and the
+slot it reuses has already been played because submissions and slots advance in the same ring
+order. `AudioPlayerDevice` still computes distance gain, pan and pitch and hands those to the mixer;
+the sink only copies samples to the hardware.
+
+Failure is non-fatal by design: if `XAudio2Create`, `CreateMasteringVoice` or `CreateSourceVoice`
+fails, the player logs the HRESULT and returns, and the game keeps running silently instead of dying
+at startup - `AudioDevice::Create` runs before the first frame. A working start logs
+`XAudio2: output started at 48000 Hz, 4 x 512 frames`; `xaudio2.lib` is linked in
+`uwp/build-engine-uwp.sh`, which also adds the sink to the TU list because the project's CMake lists
+do not know about it.
+
+### Crosshair and aim (open issue)
+
+The HUD is laid out from `viewport->ViewportWidth()/Height()`, which `UpdateGameLoop` sets to
+`window->GetPixelWidth()/Height()` every frame, so the canvas and the 1920x1080 swapchain agree and
+the crosshair is drawn at the render centre. Reported symptom after 1.0.0.28: shots land slightly
+down and right of the crosshair. A once-a-second `crosshair diag` line in `RenderCanvas::PostRender`
+measured this on 1.0.0.30/31 (it has since been removed, together with the aim experiments below):
+
+```
+crosshair diag: viewport WxH clip WxH uiscale S fov F pawnRot P,Y viewRot P,Y camRot P,Y eye E/B camdz D camLoc X,Y,Z
+```
+
+Measured on 1.0.0.30: viewport 1920x1080, clip 719x404, uiscale 2.66875, so the crosshair is drawn at
+(959, 539) of the render target - dead centre. That rules the HUD out. The first version of the line
+logged `CameraActor`, which is only the view target and equals the pawn, so it said nothing: the
+values that matter are `ViewRotation` (what the weapon aims with), `CameraRotation`/`CameraLocation`
+(what is drawn) and `EyeHeight` (where the muzzle starts).
+
+Measured on 1.0.0.31: `viewRot` and `camRot` are identical every sample, and `camdz` equals
+`eye` (23), so the crosshair ray is exactly the camera ray and the HUD is not at fault. What is
+left comes from the weapon: a shot starts at `Location + EyeHeight + FireOffset` in view axes
+(`12,8,-15` for the Dispersion Pistol) while the camera sits at `Location + EyeHeight`, and this
+install fires along the view from there instead of converging on the crosshair.
+
+Checked against the original GOG release of Unreal Gold on PC - not any of our builds - and the same
+offset is there, so a shot starting from `FireOffset` rather than the crosshair is a bug in the game
+itself, not in this port, and nothing here needs changing. The two aiming experiments above stay
+reverted.
+
+**Found in 1.0.0.46 - alt fire stalls with an empty Dispersion Pistol.** The stored statements from
+1.0.0.45 show the cycle: `AltFiring#0: if (AmmoType.UseAmmo(1))` fails, `AltFiring#6: GotoState(Idle)`,
+then `Idle#1` sees `AmmoType.AmmoAmount <= 0`, `Idle#5` sees `bAltFire != 0` and `Idle#6: AltFire(0)`
+takes the Dispersion Pistol straight back to `AltFiring`. `DispersionPistol.AltFire` goes to
+`AltFiring` without checking ammo, so with the trigger held and no ammo the two states bounce
+inside one tick, and the ammo `SetTimer` that recharges the pistol (`DefaultAmmo`, auto state
+`Idle2`, one round per 1.1 s) never gets to fire. `Frame` now counts state changes per actor tick
+(reset in `UActor::Tick`) and yields after 32, so the cycle cannot spend the tick; the pistol then
+recharges normally and charging works again.
+
+**History of the stall - alt fire still stalled before that.** With the VM yielding instead of spinning, the hard
+freeze became a series of stalls, all in `DispersionPistol0.AltFiring`. Measured on 1.0.0.44: each
+hit burned 500k statements and the game loop logged the matching frame as 780 ms, with the same
+ring every time - `at statement 7/12 after 500000, last statements: 0 1 2 3 5 6 0 6` - so the state
+code is being re-entered from its own start roughly every eight statements, without the
+`Sleep(2.0 + 0.6 * PowerLevel)` in its `Begin` label ever suspending. 1.0.0.45 logs the last eight
+statements with their disassembly and function name, and lowers the budget to 100k (about 150 ms a
+yield instead of 780 ms) while the loop is still being found.
+
+**Reverted in 1.0.0.38 - firing is stock Unreal Gold again.** Two attempts were removed:
+zeroing the player weapon's `FireOffset` every frame (accurate aim, but the shot then visibly
+started at the eye, in the middle of the screen), and moving the spawned ammo from the eye to the
+barrel while re-aiming it at the crosshair. The second one hung the game on Dispersion Pistol alt
+fire - the log filled with `Too many VM instructions executed in a single tick` - because it called
+`Trace`, which runs script events, from inside the native `Actor.Spawn` while the VM was still
+evaluating the expression that asked for the spawn. Queuing the shot in `Spawn` and moving it after
+`Level->Tick` (before `PlayerCalcView`, so no frame is drawn at the eye) is the right shape for a
+future attempt, and needs testing with alt fire as well as primary.
+
+Facts worth keeping for that work: the shot actor is `DispersionAmmo`, spawned at the eye at
+1300 units/s, owned by neither the pawn nor the weapon, so ownership cannot identify a shot - what
+identifies it is leaving the eye at speed along the view.
+
+### Controller input
+
+Xbox buttons never appear in `CoreWindow` key state, so `UwpDisplayWindow::UpdateGamepad` polls
+`Windows.Gaming.Input.Gamepad` once per frame and pushes one plain-data snapshot to the engine
+(`SurrealSetUwpGamepad`), which `ConsoleGamepad::Poll` turns into the designed
+`ConsoleGamepadState`.
+
+`PollInput()` (gamepad read plus key-edge synthesis for the widget layer) is driven from
+`UwpDisplayBackend::ProcessEvents` and `RunLoop`. This matters because nothing else calls the
+window's `Update()` on the console: the engine pumps the backend and the backend pumps the
+dispatcher, so an input poll that only lives in `Update()` never runs and the game receives no
+input at all - which is exactly what happened before `PollInput` existed.
+
+On the console the pad path is the **only** input source. The shell also synthesises keyboard
+events for gamepad input (A arrives as Enter, B as Escape), and forwarding those delivered
+every button twice: an A press both jumped and used the translator sitting in the first inventory
+slot, and the stick's own keys arrived alongside the analog axes. Those edges are still logged as
+`kbd: vk 0x.. (not forwarded)` but no longer reach the engine (`#if !defined(SURREAL_CONSOLE)`
+guards the forward). A physical keyboard on a console would need its own path again.
+
+`ApplyGamepadGameplay` consumes that state directly, so the designed mapping applies unchanged:
+**A -> jump** (`IK_Space`), **B -> duck** (`IK_C`), **X or right trigger -> fire**
+(`IK_LeftMouse`, right trigger past 30/255 as in the XInput threshold), **left trigger -> alt fire**
+(`IK_MiddleMouse`, which starts the charge through the binding), **LB/RB -> previous/next weapon**
+(`IK_MouseWheelUp`/`Down`), **D-pad left/right -> inventory**
+(`IK_LeftBracket`/`RightBracket`), **Y -> use item** (`IK_Enter`), **View -> translator**
+(`IK_F2`).
+
+The left stick writes `aStrafe`/`aForward` scaled to 6000 and clamps horizontal speed to
+450 uu/s, so stick position is speed. The right stick writes `aTurn`/`aLookUp` (x4000/x5000).
+
+Both sticks go through one **radial** dead zone of 0.22 (`ApplyRadialDeadzone`), not a per-axis
+one: the engine turns a fixed rate per axis and moves at a speed set by each axis, so a per-axis
+dead zone made a diagonal push stronger than the same deflection straight ahead, and the dead
+region a square instead of a circle. Menu navigation still reads the raw stick values, so d-pad
+style direction detection is unaffected by the rescale.
+
+The shell closes a UWP app that ignores a back request, which is how a stray B press ended a session,
+so `AppView::SetWindow` claims `SystemNavigationManager::BackRequested` and marks it handled.
+
+### Reading the engine log after a hard kill
+
+`SE-Log-LastRun.txt` is only written when the engine shuts down, so a terminated process leaves it
+stale. Every `LogMessage` line is therefore also appended to the stage log as `log: ...`, and the end
+of the game loop writes `stage: game loop exited`. If the stage log ends at `stage: entering game
+loop` with no `game loop exited`, nothing in the engine exited: the process was killed from outside.
+
+### Deploying to the console
+
+`uwp/make-layout.ps1` refreshes the layout from `uwp/out/SurrealUWP.exe`, then
+`uwp/make-msix.ps1` packs and signs `uwp/msix/SurrealX.msix` with a self-signed
+`CN=SurrealUWPDev` certificate (exported as `uwp/msix/SurrealUWPDev.cer`). Deploy with:
+
+    WinAppDeployCmd install -file ...\uwp\msix\SurrealX.msix -ip <console> -pin <pin>
+
+The PIN comes from Dev Home -> Show Visual Studio Pin; pairing is remembered afterwards, so
+later deploys need only `-ip`. The console lists the package as
+`SurrealUWP.Spike_<version>_x64__9k9pntrdg00cg`. Device Portal (`https://<console>:11443`)
+serves package listings anonymously, but installing over its REST API returns 403 without
+credentials, so the PIN path is the one that works here.
+
+Verified on hardware: the spike activates, takes a full-screen CoreWindow, creates the
+flip-model swapchain and clears it (the blue full-screen frame). The engine is not wired into
+that host yet.
+
+## Console menu (Start replaces Unreal's UMenu)
+
+Pressing **Start/Escape** opens the console menu instead of Unreal's own
+`UMenu.UMenuRootWindow`. On desktop that is the widget `UI/ConsoleMenu/ConsoleMenuWindow`; on the
+console it is an overlay drawn into the game frame by `Engine::DrawConsoleMenuOverlay` (items,
+highlight and pause handling in `OpenConsoleOverlay` / `UpdateConsoleOverlay`). A second top-level
+window cannot exist in an AppContainer - and constructing that widget window also created a second
+D3D11 device over the same CoreWindow and took over the input target, which is why pressing Start
+paused the game, showed nothing, and left the pad dead afterwards.
+
+- `Engine::OnWindowKeyDown` intercepts `IK_Escape` before `InputEvent` reaches
+  UnrealScript, so `bShowMenu` is never set and UMenu is never created. Works in the
+  entry map (flyover) as well as during play.
+- The menu is a **top-level SurrealWidgets window** run via a nested
+  `DisplayWindow::RunLoop()`, the same machinery the engine launcher and error dialogs
+  use. The game is frozen while it is up, and RESUME returns to the paused state that
+  was active before it opened.
+- Two earlier attempts failed and their approaches should not be repeated:
+  1. A child `Widget` overlaid on `GameWindow` — `GameWindow` never paints child widgets
+     (`OnPaint` was never called), and the path threw, surfacing as the engine's crash
+     report dialog.
+  2. Drawing into the shared `UCanvas` from `UPlayerPawnExt::PreRenderWindows` — did not
+     render, and left the frame flat grey.
+- Boot flow: the frontend has **no launcher menu** — no NEW GAME, no chapter list. It
+  boots the game immediately with `--gamedir --url=Unreal.unr --noentrymap`, so the intro
+  flyover plays and Unreal's own entry map (UMenu, the "chapter select" screen) is never loaded,
+  and the app exits when the engine exits. That makes EXIT TO DASHBOARD leave the game
+  entirely, which is the behaviour an Xbox title is expected to have.
+
+### Menu contents
+
+| Item | What it does |
+| --- | --- |
+| RESUME | Only shown while a level is loaded; closes the menu and unpauses |
+| NEW GAME | `ClientTravel` to `[user] URL StartMap`, default `Vortex2.unr` (the campaign's first level) |
+| SAVE GAME | Sub-page listing every existing slot (overwrite) plus `NEW SAVE` on the next free slot; `OnSaveRequested` saves and returns to the main page, so the menu stays open and the game stays paused |
+| LOAD GAME | Sub-page listing `Save<N>.<ext>` files in the engine's save folder, with the map name from `[user] SaveGame MapName<N>`; loads via `LoadFromSaveFile("?load=N")` + `PossessSavedPlayer()` |
+| SETTINGS | Sub-page: music volume (`USurrealAudioDevice::SetInstantMusicVolume`) and mouse sensitivity (the game's own `Engine.PlayerPawn` setting), applied live, `Left`/`Right` to adjust |
+| EXIT TO DASHBOARD | Quits the engine; the frontend is waiting on the process and then exits too |
+
+Navigation: `Up`/`Down` select, `Enter` confirms, `Escape` goes back (or resumes from the
+main page), mouse click also works. Settings persist in the game's `SE-User.ini`.
+
+Opening the menu pauses the level through `LevelInfo.Pauser`, which the frame loop mirrors
+into `m_GamePaused`. That is the UE1 pause: `ULevel::Tick(elapsed, paused)` then ticks only
+`bAlwaysTick` actors, so gameplay, AI and scripted light/animation actors freeze while
+rendering and music continue; ambient looping sounds stop updating because the audio device
+gates them on an empty `Pauser`. Setting `m_GamePaused` directly did nothing - the mirror
+reset it on the next frame, which is why the menu never actually paused the game.
+While paused, `ReleaseGamepadGameplay()` zeroes the written axes and emits releases for every
+held pad button: `UpdateInput` returns into the menu before the gameplay hook runs, so
+otherwise a button held as the menu opened would resume firing when it closed. Closing the
+menu also arms a 0.3s `padInputDelay` and seeds every button state from the live pad, because
+the menu's confirm/back (A/B) are the game's jump/crouch: without that, the press that closed
+the menu fired as a jump or crouch the moment play resumed.
+
+### Things that were fixed here, so they are not re-introduced
+
+- **Keys not reaching the menu.** Two separate causes: `Win32DisplayWindow::Activate()`
+  only called `SetFocus()`, which does not move the foreground window — Windows kept
+  sending keys to the fullscreen game window; and key dispatch went through
+  `FocusWidget`, which nothing had set. Now `Activate()` also calls
+  `SetForegroundWindow()`, the menu handles keys in its own `OnWindowKeyDown`, and the
+  game window gets focus back when the menu closes.
+- **Menu going black after the first key.** `Repaint()` paints straight into the offscreen
+  canvas, which is only valid inside a paint message. The menu uses `Update()`
+  (invalidate → WM_PAINT) instead.
+- **New Game loading the wrong level / not loading.** The map comparison kept the `.unr`
+  extension, so `Dig.unr` never matched a `GetMaps()` stem; and the first playable level
+  of Unreal is `Vortex2`, not `Dig`.
+- **Boot crash (access violation reading 0x0).** The saved music volume was applied
+  before `audiodev->InitDevice()`; the audio device does not exist until then.
+
+- **Inventory lost on the map switch that follows a load.** Upstream Surreal never carries a
+  saved pawn's items into the next map (`Docs/Status.md` lists it). The engine now keeps its own
+  serialised copy of the player's inventory at every relative map switch and re-applies it when
+  the next map arrives with a player but no items — before `AcceptInventory`, so the game's
+  `TravelPreAccept` -> `GiveTo` -> `AddInventory` rebuild still runs for every item. It is skipped
+  for `TRAVEL_Absolute` switches (New Game, level restart), which intentionally carry nothing.
+  Log lines: `Travel: engine kept N inventory object(s) for the next map`,
+  `Travel: travel string for Player carries N inventory object(s)`, and on a restore
+  `Travel: next map arrived without items - restored N inventory object(s)`.
+
+### Gamepad
+
+`UI/ConsoleMenu/ConsoleGamepad` polls XInput pad 0 once per frame from the engine
+loop; nothing in SurrealEngine supported a gamepad before this.
+
+In the menu: D-pad / left stick navigate (with hold-to-repeat), `A` confirms, `B` and
+`Start` go back, plus the keyboard and mouse paths.
+
+In game: left stick = `aStrafe`/`aForward` ±6000, right stick = `aTurn` ±4000 and
+`aLookUp` ±5000, and buttons are emitted as `InputEvent` presses so the game's own
+`[Engine.Input]` binds decide what they do. LB/RB emit the wheel keys this install binds to
+Prev/NextWeapon (`MouseWheelUp`/`MouseWheelDown`); LB previously meant Shift-walking, which is
+now unbound. D-pad left/right emit `LeftBracket`/`RightBracket` (InventoryPrevious/InventoryNext)
+and Y emits `Enter` (InventoryActivate). View/Back emits `F2` (ActivateTranslator);
+B stays menu-back in the shell and `C` (duck) in game, so the translator needed the
+button that had no binding yet.
+
+HUD/text size: the engine already renders the whole canvas at a virtual resolution and
+multiplies every primitive by `Canvas.uiscale`, but that scale was integer and truncated to
+1x at 1080p (`(1080 + 384) / 768`), so the HUD was drawn at raw pixel size on a TV. It is a
+float now and carries a 1.4x lift (`RenderCanvas.cpp`, `hudScale`). Because it is the canvas
+scale, HUD, log text and the canvas-drawn game menus all scale together. Bitmap fonts scale
+nearest-neighbour at 1.4x, so glyphs can look slightly uneven; 1.5 or 2.0 is cleaner if you
+want it larger. Alt fire emits `IK_MiddleMouse` (`User.ini`: `MiddleMouse=AltFire`). Writing `Pawn.bAltFire`
+directly was tried and starts nothing: the binding also runs the `AltFire` exec function, and that
+call is what puts the weapon into its alt/charge state.
+
+Known quirk: holding alt makes the game call `Weapon.AltFire` a second time a frame later (logged:
+a mouse click gives pawn + weapon `AltFire`; a held trigger adds a weapon `AltFire` in
+`ShootLoad`). On the Dispersion Pistol that extra call plays a normal shot before the charge.
+Dropping the extra call in the VM was tried and parked the weapon in a state it never left, so the
+emit stays a plain key press for now. Run speed is `maxSpeed = 450` instead of `GroundSpeed` 400 - the physics cap lives
+in `UActor::PhysWalking`, so it is scaled there via `Engine::movementSpeedScale`, not by writing
+`Pawn.GroundSpeed`, which the game's own movement code resets.
+
+The left stick bounds **velocity**, it does not scale the axis. UE1's physics
+(`UActor::ApplyMovementAcceleration`) accelerates toward `GroundSpeed` and only sheds
+speed through friction when `Acceleration` is zero, so a smaller `aForward` just ramps
+back to full speed: easing the stick back did nothing until it was centred, then you
+stopped. So movement keeps the axes proportional to the stick (direction) and clamps horizontal
+velocity to `400 * tilt` (speed) each frame `(speedPoints`/`axisPoints` are gone; `maxSpeed` is the only
+number). Tilt now means speed in both directions. Dodges are clipped by the same clamp,
+which is the trade-off.
+
+Those numbers are **measured, not guessed** (the first guesses were ~15% of walk speed
+and ~10°/s of turn). Holding each value for 1s in `Dig.unr` and reading the pawn back:
+
+| Axis value held 1s | Result |
+| --- | --- |
+| `aForward` 300 / 1000 / 5000 | 59 / 212 / 368 uu/s moved, against `GroundSpeed` 400 |
+| `aTurn` 400 / 4000 | ~10°/s / ~168°/s yaw |
+| `aLookUp` 300 / 3000 | ~12°/s / ~99°/s pitch — in **`ViewRotation`**, not `Rotation` |
+
+The pitch measurement is the trap worth remembering: reading `Rotation().Pitch` shows 0
+the whole time (body pitch lags at 3072 while the camera is at 18000), so an earlier
+probe wrongly concluded pitch was broken. The camera uses `ViewRotation`.
+
+If left/right yaw or up/down pitch ever comes out inverted, flip the sign on those two
+lines; the sign has not been checked against a rendered frame.
+
+| Pad | Event | This install's bind |
+| --- | --- | --- |
+| A | `IK_Space` | Jump |
+| RT or X | `IK_LeftMouse` | Fire |
+| LT | `IK_MiddleMouse` | AltFire |
+| LB | `IK_Shift` | Walking |
+| B | `IK_C` | Duck |
+| Start / Back | console menu | — |
+
+Sticks only write while deflected and are zeroed once they recentre, so keyboard and
+mouse input keep working and the player cannot end up walking on their own.
+
+**UWP caveat:** XInput is compiled out for `WINAPI_FAMILY_APP`; the Xbox build needs
+the same `ConsoleGamepad` interface backed by `Windows.Gaming.Input` (async init, then
+`Gamepad::Gamepads`). Everything above the poller is platform neutral.
+
+## Remaining work (the last gate item: intro map in UWP)
+
+1. **UWP `DisplayWindow` backend** in SurrealWidgets. `Widget` creates its window through
+   `DisplayWindow::Create(...)`, which dispatches to the Win32 backend. A UWP backend wraps
+   `CoreWindow` and implements the ~40 virtuals of the `DisplayWindow` interface, returning a
+   native handle that `D3D11RenderDevice` can detect as a CoreWindow.
+2. **Build the engine for UWP**: exclude `SurrealWidgets`' Win32 backend, drop the Vulkan path
+   (D3D11 only), replace Win32 file I/O with `ApplicationData`/packaged paths, replace OpenAL
+   with XAudio2, package `SurrealVideo.dll` (loaded with `LoadPackagedLibrary`).
+3. **Run the game**: `GameApp::main` with a packaged content folder instead of a CLI path;
+   pre-seed `Settings.json` with `RenderDevice.Type = "D3D11"` (the default is Vulkan, which
+   does not exist on UWP).
+4. **Then** the payoff: 16:9 FOV, HUD scaling, 4K output, gamepad mapping.
+
+## Layout
+
+- `src/SurrealEngine/` — upstream Surreal Engine (base `4e693679`) plus the Surreal X changes
+- `dist/` — the signed package published with each release
+- `docs/images/` — the screenshots referenced in this file
+- `build/` — desktop engine build (VS 2022 generator), not tracked
+- `uwp/src` — UWP host: `App.h/.cpp`, `main.cpp`, `factory.cpp`
+- `uwp/generated` — C++/WinRT projection (340 headers)
+- `uwp/build.sh` — direct-MSVC build, no vcvars
+- `uwp/AppxManifest.xml`, `uwp/layout` — package definition and installed layout
+- `scripts/` — `launch-uwp.ps1`, `grab_window*.ps1`, `capture_screen.ps1`,
+  `dump_windows.ps1`, `downscale.ps1`
+- `logs/` — build logs, engine log, screenshots (local only, not tracked)
+
+## Commands
+
+    bash uwp/build-engine-uwp.sh
+    powershell -File uwp/make-layout.ps1
+    powershell -File uwp/make-msix.ps1
+    # install on a console in Developer Mode
+    WinAppDeployCmd.exe install -file uwp\msix\SurrealX.msix -ip <console-ip>
+    # desktop spike build (HWND window, no package)
+    bash uwp/build.sh
