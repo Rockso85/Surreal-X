@@ -1,3 +1,35 @@
+## Texture packs (DDS)
+
+External packs are resolved per texture the first time the renderer asks for it
+(`RenderSubsystem::UpdateTextureInfo` -> `UTexture::ApplyTextureOverrides`), from the game folder:
+
+    Textures/<Package>/<Group>/<Name>.dds
+    Textures/<Package>/<Group>/<Name>.bump.dds
+    Textures/<Package>/<Group>/<Name>.height.dds
+
+The path comes from `Package::GetExportName(exportIndex)`, which already produces
+`Ancient.Wall.BRIXK3`; dots become directories. That matches the DirectX 11 renderer packs, so the
+same folders can be dropped into `E:\Unreal\Textures`.
+
+`DDSLoader.h` is header-only and engine-free so it can be tested without the game (it was,
+against generated BC1/BC3/BC5/BC7/BGRA8 files and a truncated one). It handles legacy fourCC
+(DXT1/DXT3/DXT5/ATI1/ATI2) and the DX10 extended header (BC1/2/3/4/5/7, B8G8R8A8, R8G8B8A8 with
+a swizzle), and keeps whichever mip levels are complete.
+
+`D3D11TextureUploader::GetUploader` had only BC1 among the block formats; BC2, BC3, BC4, BC5 and
+BC7 were added, because otherwise a pack texture fell back to a 1x1 white texture.
+
+Log lines, capped at 40 per run so a full pack does not bury everything else:
+
+    Texture pack: Ancient.Wall.BRIXK3 <- BC1 512x512, 10 mip(s) bump height
+    Texture pack: Ancient.Wall.BRIXK3 has bump height map(s)      (no base .dds for this one)
+
+Bump and height paths are stored on the UTexture (`BumpMapPath`, `HeightMapPath`) for the shader
+work. Nothing samples them yet: `shaders/Scene.frag` (embedded in `D3D11FileResource.cpp`) is
+`texture * vertex colour * lightmap`, and UE1 lighting is baked into those, so a normal map has no
+lighting term to modulate. Normal mapping therefore needs a per-pixel lighting model, or at least
+a tangent frame plus parallax from the height map, which is visible without lighting.
+
 # Engineering notes
 
 Development history, platform traps and measurements for the Surreal X port. The
