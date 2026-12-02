@@ -48,10 +48,11 @@ To install on a console in Developer Mode:
 
     WinAppDeployCmd.exe install -file dist\SurrealX-1.0.0.48.msix -ip <console-ip>
 
-The package is signed with a self-signed certificate (`CN=SurrealUWPDev`). `uwp/make-msix.ps1`
-creates that certificate on first run and exports `uwp/msix/SurrealUWPDev.cer`, which the console
-has to trust before it will install. The `.pfx` is never committed — it is recreated locally, so
-your builds are signed by your machine, not by someone else's key.
+The package is signed with a self-signed certificate (`CN=SurrealUWPDev`). The public half that
+matches this package is `dist/SurrealUWPDev.cer`; install it on the console first (Device Portal →
+Certificates), then the package will deploy. Building your own replaces it: `uwp/make-msix.ps1`
+creates a certificate on first run and exports it to `uwp/msix/`. The private key (`.pfx`) is never
+committed, so releases are signed by one machine and your local builds by yours.
 
 Game data is not included. See [Game data on the console](#game-data-on-the-console) for the USB
 layout this build expects.
