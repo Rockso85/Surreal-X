@@ -150,7 +150,9 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 			float3 packNormal(float2 uv, float3 tangent, float3 bitangent, float3 normal)
 			{
-				float2 xy = texBump.Sample(samplerTexBump, uv).rg * 2.0 - 1.0;
+				// The pack's maps are gentle (red and green sit close to 128), so the slope is
+				// doubled before the frame is rebuilt, otherwise the relief barely reads.
+				float2 xy = clamp((texBump.Sample(samplerTexBump, uv).rg * 2.0 - 1.0) * 2.0, -1.0, 1.0);
 				float3 tangentNormal = float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
 				return normalize(tangent * tangentNormal.x + bitangent * tangentNormal.y + normal * tangentNormal.z);
 			}
@@ -173,11 +175,32 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 				if (hasHeight)
 				{
-					// One step parallax: cheap, and it does not depend on the baked lighting.
-					float height = texHeight.Sample(samplerTexHeight, uv).r;
+					// Stepped occlusion march along the view ray in tangent space. A single offset
+					// of a couple of percent of the texture was invisible and had no depth order,
+					// this walks into the surface until the ray passes under the height field.
 					float3 eyeTangent = float3(dot(toEye, tangent), dot(toEye, bitangent), dot(toEye, viewNormal));
-					float2 offset = -(eyeTangent.xy / max(eyeTangent.z, 0.35)) * (height - 0.5) * 0.04;
-					uv += clamp(offset, -0.02, 0.02);
+					float2 marchDir = (eyeTangent.xy / max(eyeTangent.z, 0.3)) * 0.08;
+					marchDir *= saturate(1.0 - input.pos.w / 2500.0);	// fade out at range, it only shimmers there
+					float marchLength = length(marchDir);
+					if (marchLength > 0.08)
+						marchDir *= 0.08 / marchLength;
+
+					const int numSteps = 6;
+					float2 curUV = uv;
+					for (int i = 1; i <= numSteps; i++)
+					{
+						// The ray starts at the surface (height 1) and descends to 0; stop as soon
+						// as the sampled height is above the ray, which is where it hits geometry.
+						float rayHeight = 1.0 - (float)i / (float)numSteps;
+						float2 sampleUV = uv + marchDir * ((float)i / (float)numSteps);
+						if (texHeight.Sample(samplerTexHeight, sampleUV).r >= rayHeight)
+						{
+							curUV = sampleUV;
+							break;
+						}
+						curUV = sampleUV;
+					}
+					uv = curUV;
 				}
 
 				output.outColor = darkClamp(textureTex(uv)) * input.color;

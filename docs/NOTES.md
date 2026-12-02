@@ -36,10 +36,13 @@ polygons have no tangents and the engine keeps no per-pixel normal, and the deri
 stable inside a polygon. The normal is flipped to face the camera because winding differs between
 polygons, then the frame is re-orthonormalised with `cross`.
 
-- Height: one sample drives a parallax offset of at most 0.02 UV, scaled by the view vector in
-  tangent space. It needs no lighting, so it shows on any surface.
-- Normal: the map is unswizzled from BC1 RGB, Z reconstructed, transformed into view space, and
-  compared against a light direction built from the eye vector plus a screen space offset
+- Height: a six step occlusion march along the view ray in tangent space, up to 0.08 UV and faded
+  out past 2500 view units. The first version moved a single sample by at most 0.02 UV, which
+  was invisible, and the pack's height maps only span about 0.2 to 0.75 of the range, so the
+  march is what gives the relief a depth order at all. It needs no lighting.
+- Normal: the map is unswizzled from BC1 RGB with the slope doubled (the pack's maps are gentle:
+  red and green sit within a few levels of 128), Z reconstructed, transformed into view space,
+  and compared against a light direction built from the eye vector plus a screen space offset
   (up and left). The ratio against the unperturbed normal is clamped to 0.55..1.7 so flat areas
   keep their original brightness and no surface can go black.
 Per-pixel lighting from the level's lights.
