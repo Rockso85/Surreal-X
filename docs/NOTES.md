@@ -735,3 +735,21 @@ the same `ConsoleGamepad` interface backed by `Windows.Gaming.Input` (async init
     WinAppDeployCmd.exe install -file uwp\msix\SurrealX.msix -ip <console-ip>
     # desktop spike build (HWND window, no package)
     bash uwp/build.sh
+
+## Tessellation
+
+Walls and floors can be split into real triangles and displaced by the height map, so the relief
+has a silhouette instead of only shading. The hull shader picks a factor from the projected edge
+length (about one triangle per 24 pixels, capped at 8) and drops to 1 past 1600 units, where the
+relief is invisible anyway. The domain shader interpolates the vertex output, takes one height
+sample and moves the vertex along the triangle's object-space normal, flipped towards the eye.
+
+Two things make it safe on BSP geometry. The displacement is centred on the pack's mean height,
+so flat areas do not move, and it fades to zero over the last 4% of the surface's own UV
+rectangle. Two surfaces that meet at an edge therefore both flatten out there instead of being
+pushed apart into a crack. The rectangle is computed per surface on the CPU and passed in the
+pack-light block, together with the height scale (1 to 4 world units over the slider) and the
+fade distance.
+
+It is off by default and needs feature level 11_0 (hull and domain shaders). A shader that fails
+to build is logged and leaves the flat path running rather than stopping the game.

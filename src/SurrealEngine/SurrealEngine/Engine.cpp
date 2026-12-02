@@ -203,6 +203,7 @@ void Engine::Run()
 	// the game. On by default so a pack looks as intended out of the box.
 	consoleSurfaceDetail = IniBool("SurrealConsole", "DetailMaps", true);
 	consolePerPixel = IniBool("SurrealConsole", "PerPixelLighting", true);
+	consoleTessellation = IniBool("SurrealConsole", "Tessellation", false);
 	consoleRelief = atoi(packages->GetIniValue("user", "SurrealConsole", "ReliefIntensity", "50").c_str()) * 0.01f;
 	if (!(consoleRelief >= 0.0f && consoleRelief <= 1.0f))
 		consoleRelief = 0.5f;
@@ -238,6 +239,7 @@ void Engine::Run()
 		device->PackHeightMaps = consoleSurfaceDetail;
 		device->PackPerPixel = consolePerPixel;
 		device->PackRelief = consoleRelief;
+		device->PackTessellation = consoleTessellation;
 	}
 
 	if (engine->LaunchInfo.ue1Version > 219 && !client->StartupFullscreen)
@@ -2576,9 +2578,10 @@ namespace
 			SurfaceDetail = 10,
 			PerPixelLighting = 11,
 			ReliefIntensity = 12,
-			MusicVolume = 13,
-			SoundVolume = 14,
-			Back = 15
+			Tessellation = 13,
+			MusicVolume = 14,
+			SoundVolume = 15,
+			Back = 16
 	};
 
 	// Fixed number of writable slots; the load page lists only the ones that exist.
@@ -2663,9 +2666,10 @@ void Engine::BuildConsoleOverlayPage()
 		addItem("Bump and height maps: " + OnOff(consoleSurfaceDetail), 10);
 		addItem("Per-pixel lighting: " + OnOff(consolePerPixel), 11);
 		addItem("Relief intensity: " + Percent(consoleRelief), 12);
-		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 13);
-		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 14);
-		addItem("Back", 15);
+		addItem("Tessellation: " + OnOff(consoleTessellation), 13);
+		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 14);
+		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 15);
+		addItem("Back", 16);
 	}
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save)
 	{
@@ -2815,6 +2819,10 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			break;
 		case ConsoleOverlaySetting::ReliefIntensity:
 			ApplyReliefIntensity(consoleRelief + step * 0.05f);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::Tessellation:
+			ApplyTessellation(step > 0.0f);
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::MusicVolume:
@@ -3330,6 +3338,15 @@ void Engine::ApplyReliefIntensity(float value)
 	// Whole percent in the ini: std::to_string on a float follows the C locale.
 	packages->SetIniValue("user", "SurrealConsole", "ReliefIntensity", std::to_string((int)(value * 100.0f + 0.5f)));
 	LogMessage("Console menu: relief intensity " + std::to_string((int)(value * 100.0f + 0.5f)) + "%");
+}
+
+void Engine::ApplyTessellation(bool enabled)
+{
+	consoleTessellation = enabled;
+	if (window && window->GetRenderDevice())
+		window->GetRenderDevice()->PackTessellation = enabled;
+	packages->SetIniValue("user", "SurrealConsole", "Tessellation", enabled ? "True" : "False");
+	LogMessage(std::string("Console menu: tessellation ") + (enabled ? "on" : "off"));
 }
 
 void Engine::ApplySurfaceDetail(bool enabled)
