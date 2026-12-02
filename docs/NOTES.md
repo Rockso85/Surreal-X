@@ -75,7 +75,11 @@ polygons, then the frame is re-orthonormalised with `cross`.
   coarsest mip. On hardware that showed as the whole wall smeared into a few big blobs, worse
   as the relief went up (`warning X3570: gradient instruction used in a loop`). The diffuse is
   now `SampleGrad` with the derivatives of the untouched `input.texCoord`, and the two pack maps
-  are `SampleLevel(..., 0)` because they ship as a single mip.
+  are `SampleGrad(...)` with those same gradients.
+  Forcing level 0 for every height sample was a mistake of its own: eight full-resolution samples
+  per pixel made the shader run at about one frame per second (`Slow frame: 1000 ms` at the end of
+  the log). At `Relief intensity` 0% the march and the shading are now skipped outright, so the
+  pack costs nothing and the wall is vanilla - the reference point for judging everything above it.
 Per-pixel lighting from the level's lights.
 
 `LightSystem::CollectSurfaceLights` walks `LightActorTree::CollectLights` around the polygon's own

@@ -154,24 +154,24 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			}
 
 
-			float packHeight(float2 uv)
+			float packHeight(float2 uv, float2 uvDx, float2 uvDy)
 			{
 				// The pack's height maps only cover about 0.2 to 0.75; stretching that to 0..1
 				// gives the march a usable range.
-				return saturate((texHeight.SampleLevel(samplerTexHeight, uv, 0).r - 0.2) * 1.7);
+				return saturate((texHeight.SampleGrad(samplerTexHeight, uv, uvDx, uvDy).r - 0.2) * 1.7);
 			}
 
-			float3 packTangentNormal(float2 uv)
+			float3 packTangentNormal(float2 uv, float2 uvDx, float2 uvDy)
 			{
 				// The pack's maps are gentle (red and green sit close to 128), so the slope is
 				// doubled before the frame is rebuilt, otherwise the relief barely reads.
-				float2 xy = clamp((texBump.SampleLevel(samplerTexBump, uv, 0).rg * 2.0 - 1.0) * 1.5, -1.0, 1.0);
+				float2 xy = clamp((texBump.SampleGrad(samplerTexBump, uv, uvDx, uvDy).rg * 2.0 - 1.0) * 1.5, -1.0, 1.0);
 				return float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
 			}
 
-			float3 packNormal(float2 uv, float3 tangent, float3 bitangent, float3 normal)
+			float3 packNormal(float2 uv, float3 tangent, float3 bitangent, float3 normal, float2 uvDx, float2 uvDy)
 			{
-				float3 tangentNormal = packTangentNormal(uv);
+				float3 tangentNormal = packTangentNormal(uv, uvDx, uvDy);
 				return normalize(tangent * tangentNormal.x + bitangent * tangentNormal.y + normal * tangentNormal.z);
 			}
 
@@ -196,7 +196,8 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				if (hasBump || hasHeight)
 					packFrame(input.viewPos, uv, tangent, bitangent, viewNormal);
 
-				if (hasHeight)
+				// At 0% the pack must be invisible: no march at all, the wall is vanilla.
+				if (hasHeight && PackParams.y > 0.001)
 				{
 					// Occlusion march along the view ray in tangent space. The ray starts at the
 					// surface (height 1) and walks down to the base while the UV follows the view
@@ -213,13 +214,13 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 					const int numSteps = 8;
 					float stepSize = 1.0 / (float)numSteps;
-					float prevDiff = packHeight(uv) - 1.0;
+					float prevDiff = packHeight(uv, uvDx, uvDy) - 1.0;
 					float hitDepth = 0.5;
 					for (int i = 1; i <= numSteps; i++)
 					{
 						float rayDepth = i * stepSize;
 						float2 sampleUV = uv + depthDir * rayDepth;
-						float diff = packHeight(sampleUV) - (1.0 - rayDepth);
+						float diff = packHeight(sampleUV, uvDx, uvDy) - (1.0 - rayDepth);
 						if (diff >= 0.0)
 						{
 							// Refine between the last two samples so the displacement is continuous.
@@ -237,9 +238,9 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 				if (hasBump)
 				{
-					float3 bumpNormal = packNormal(uv, tangent, bitangent, viewNormal);
+					float3 bumpNormal = packNormal(uv, tangent, bitangent, viewNormal, uvDx, uvDy);
 					float shade = 1.0;	// with per-pixel lighting off the relief keeps its baked shading
-					if (PackParams.w >= 0.5)
+					if (PackParams.w >= 0.5 && PackParams.y > 0.001)
 					{
 						// Shade the relief from the level's own lights, so a torch lights the side of
 						// a brick that faces it. The baked lightmap stays the diffuse term and only
