@@ -40,6 +40,13 @@ struct D3D11ScenePushConstants
 	int Padding1, Padding2, Padding3;
 };
 
+struct D3D11PackLightBlock
+{
+	vec4 Count;
+	vec4 Position[8];	// xyz = light position in view space, w = 1 / radius^2
+	vec4 Color[8];
+};
+
 struct D3D11PresentPushConstants
 {
 	float Contrast;
@@ -164,6 +171,7 @@ public:
 		ComPtr<ID3D11Buffer> VertexBuffer;
 		ComPtr<ID3D11Buffer> IndexBuffer;
 		ComPtr<ID3D11Buffer> ConstantBuffer;
+		ComPtr<ID3D11Buffer> PackLightBuffer;
 		ComPtr<ID3D11RasterizerState> RasterizerState[4];
 		ComPtr<ID3D11PixelShader> PixelShader;
 		ComPtr<ID3D11PixelShader> PixelShaderAlphaTest;
@@ -191,6 +199,7 @@ public:
 		D3D11CachedTexture* Macrotex = nullptr;
 		D3D11CachedTexture* Bumpmap = nullptr;
 		D3D11CachedTexture* Heightmap = nullptr;
+		D3D11PackLightBlock PackLights;
 		uint32_t TexSamplerMode = 0;
 		uint32_t DetailtexSamplerMode = 0;
 		uint32_t MacrotexSamplerMode = 0;
@@ -258,6 +267,7 @@ private:
 		D3D11CachedTexture* fogmap;
 		D3D11CachedTexture* bumpmap;
 		D3D11CachedTexture* heightmap;
+		D3D11PackLightBlock packlights;
 		vec4* editorcolor;
 	};
 	void DrawComplexSurfaceFaces(const ComplexSurfaceInfo& info);
@@ -444,7 +454,7 @@ inline void D3D11RenderDevice::SetDescriptorSet(uint32_t PolyFlags, const Comple
 	int detailsamplermode = info.detailtex->DummyMipmapCount << 2;
 	int macrosamplermode = info.macrotex->DummyMipmapCount << 2;
 
-	if (Batch.Tex != info.tex || Batch.TexSamplerMode != samplermode || Batch.Lightmap != info.lightmap || Batch.Detailtex != info.detailtex || Batch.DetailtexSamplerMode != detailsamplermode || Batch.Macrotex != info.macrotex || Batch.MacrotexSamplerMode != macrosamplermode || Batch.Bumpmap != info.bumpmap || Batch.Heightmap != info.heightmap)
+	if (Batch.Tex != info.tex || Batch.TexSamplerMode != samplermode || Batch.Lightmap != info.lightmap || Batch.Detailtex != info.detailtex || Batch.DetailtexSamplerMode != detailsamplermode || Batch.Macrotex != info.macrotex || Batch.MacrotexSamplerMode != macrosamplermode || Batch.Bumpmap != info.bumpmap || Batch.Heightmap != info.heightmap || memcmp(&Batch.PackLights, &info.packlights, sizeof(D3D11PackLightBlock)) != 0)
 	{
 		AddDrawBatch();
 		Batch.Tex = info.tex;
@@ -453,6 +463,7 @@ inline void D3D11RenderDevice::SetDescriptorSet(uint32_t PolyFlags, const Comple
 		Batch.Macrotex = info.macrotex;
 		Batch.Bumpmap = info.bumpmap;
 		Batch.Heightmap = info.heightmap;
+		Batch.PackLights = info.packlights;
 		Batch.TexSamplerMode = samplermode;
 		Batch.DetailtexSamplerMode = detailsamplermode;
 		Batch.MacrotexSamplerMode = macrosamplermode;

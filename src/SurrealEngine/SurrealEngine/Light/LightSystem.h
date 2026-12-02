@@ -199,6 +199,17 @@ public:
 
 	void InitVertexLight(VertexLight& vertexlight, UActor* actor, UZoneInfo* zoneActor, const vec4& boundingSphere);
 
+	// Lights that reach a surface, for per-pixel shading on the GPU. Same filtering as
+	// UpdateLightList does for actors, minus the occlusion traces: the lightmap already
+	// carries the baked shadows, these directions only bend the normal map.
+	struct SurfaceLightSample
+	{
+		vec3 Location;
+		vec3 Color;
+		float InvRadiusSquared;
+	};
+	int CollectSurfaceLights(const vec3& center, float radius, SurfaceLightSample* lights, int maxLights, bool specialLit);
+
 private:
 	TextureInfo GetLightmap(UModel* model, int lightmapIndex, const Coords& coords, UZoneInfo* zoneActor, const vec3& worldLocation, float radius, UMover* mover, bool specialLit);
 	TextureInfo GetFogmap(UModel* model, int lightmapIndex, const Coords& coords, UZoneInfo* zoneActor);

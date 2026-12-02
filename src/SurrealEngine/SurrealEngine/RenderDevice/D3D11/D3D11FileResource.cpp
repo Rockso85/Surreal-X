@@ -99,6 +99,14 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			Texture2D texBump;
 			Texture2D texHeight;
 
+			// Real level lights for the surface being drawn, in view space. Filled per draw.
+			cbuffer PackLights : register(b1)
+			{
+				float4 PackLightCount;
+				float4 PackLightPos[8];
+				float4 PackLightColor[8];
+			}
+
 			float4 darkClamp(float4 c)
 			{
 				// Make all textures a little darker as some of the textures (i.e coronas) never become completely black as they should have
@@ -128,6 +136,16 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				tangent = normalize(tangent);
 				bitangent = cross(normal, tangent);
 				tangent = cross(bitangent, normal);
+			}
+
+
+			// Same falloff the CPU light system uses (VertexLight::LightDistanceFalloff).
+			float lightFalloff(float distSqr)
+			{
+				float v = sqrt(distSqr + 0.0001);
+				float v2 = v * v;
+				float v3 = v2 * v;
+				return min((1.0 + 2.0 * v3 - 3.0 * v2) / v, 1.0);
 			}
 
 			float3 packNormal(float2 uv, float3 tangent, float3 bitangent, float3 normal)
@@ -167,11 +185,43 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 				if (hasBump)
 				{
-					// Camera relative light: the map shows relief without fighting the lightmaps,
-					// and unperturbed areas keep their original brightness.
-					float3 lightDir = normalize(toEye + float3(-0.45, 0.55, 0.0));
 					float3 bumpNormal = packNormal(uv, tangent, bitangent, viewNormal);
-					float shade = saturate(dot(bumpNormal, lightDir)) / max(dot(viewNormal, lightDir), 0.35);
+
+					// Shade the relief from the level's own lights, so a torch lights the side of a
+					// brick that faces it. The baked lightmap is still the diffuse term: its shadows
+					// are untouched, and only the ratio between the bent and the flat normal is used,
+					// which keeps the surface at its baked brightness.
+					float litBump = 0.0;
+					float litFlat = 0.0;
+					int numLights = (int)PackLightCount.x;
+					for (int i = 0; i < numLights; i++)
+					{
+						float3 lightVector = PackLightPos[i].xyz - input.viewPos;
+						float lenSqr = dot(lightVector, lightVector);
+						float distSqr = lenSqr * PackLightPos[i].w;
+						if (distSqr >= 1.0)
+							continue;
+
+						float attenuation = lightFalloff(distSqr);
+						float3 lightDir = lightVector * rsqrt(max(lenSqr, 1e-6));
+						float weight = PackLightColor[i].r + PackLightColor[i].g + PackLightColor[i].b;
+						litBump += weight * attenuation * saturate(dot(bumpNormal, lightDir));
+						litFlat += weight * attenuation * saturate(dot(viewNormal, lightDir));
+					}
+
+					float shade;
+					if (litFlat > 0.001)
+					{
+						shade = litBump / litFlat;
+					}
+					else
+					{
+						// Nothing reaches this surface, so keep the old camera anchored light: a pack
+						// still reads in corners that no light touches.
+						float3 fallbackDir = normalize(toEye + float3(-0.45, 0.55, 0.0));
+						shade = saturate(dot(bumpNormal, fallbackDir)) / max(dot(viewNormal, fallbackDir), 0.35);
+					}
+
 					output.outColor.rgb *= lerp(1.0, clamp(shade, 0.55, 1.7), 0.85);
 				}
 

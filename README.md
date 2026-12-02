@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.0.6 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.0.7 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
@@ -36,7 +36,7 @@ renderer still uses the game's baked lighting, so they do not change the picture
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.0.6.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.0.7.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -89,10 +89,12 @@ DDS, with their mip chains; the override is resolved once per texture and logged
 `Texture pack: <Package>.<Group>.<Name> <- <format> <w>x<h>, N mip(s)`.
 
 Both maps are now used on level geometry. The height map drives a small parallax offset, and
-the normal map shades the surface with a light anchored to the camera, because Unreal's
-lighting is baked into vertex colours and lightmaps: there are no dynamic lights to perturb,
-so a camera-relative light is what makes the relief readable without flattening the level.
-Geometry without the maps keeps its original shading.
+the normal map is shaded per pixel from the level's own lights: up to eight lights near each
+surface come from the engine's light tree, so a torch lights the side of a brick that faces
+it and the relief changes as lights move. Unreal's lightmap stays the diffuse term, so
+shadows and overall brightness are unchanged; only the direction the relief bends to comes
+from those lights, and a surface with nothing in range falls back to a camera-anchored light
+so it still reads. Geometry without the maps keeps its original shading.
 
 Both are controlled by one switch on the settings page (`Bump and height maps`), so a pack can
 be compared against the original look without deleting files; the choice is saved in the user
@@ -134,10 +136,10 @@ requests, so the fork is distributed here instead.
 
 ## Roadmap
 
-**Next major work: real lighting for the normal maps.** They currently respond to a light
-anchored to the camera. Per-pixel lighting from the level's own lights (torches, projectors,
-the sky light) would make them move with the world and cast the specular highlights the pack
-was authored for.
+**Next: per-pixel light for actors too.** The bump maps now follow the level's lights, but
+actor meshes are still lit per vertex, and the shader takes at most eight lights per surface
+with no per-light occlusion. The pack has no specular map, but with light data on the GPU a
+specular term from `Texture.Specular` is now a small addition.
 
 After that, roughly in order: asynchronous map loading to cut the load screen short, autosave and
 suspend/resume handling, controller remapping and per-axis aim tuning, and loading custom maps

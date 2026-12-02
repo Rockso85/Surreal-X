@@ -42,9 +42,28 @@ polygons, then the frame is re-orthonormalised with `cross`.
   compared against a light direction built from the eye vector plus a screen space offset
   (up and left). The ratio against the unperturbed normal is clamped to 0.55..1.7 so flat areas
   keep their original brightness and no surface can go black.
+Per-pixel lighting from the level's lights.
 
-Real per-pixel lighting would need the level's light list per surface; that is the next step, and
-until then a torch moving past a wall will not change its normal-mapped shading.
+`LightSystem::CollectSurfaceLights` walks `LightActorTree::CollectLights` around the polygon's own
+bounding sphere and keeps up to eight lights, filtered the way `UpdateLightList` filters them for
+actors (skip coronas, match `bSpecialLit`, reject outside the light radius, weight by colour and
+distance falloff). It deliberately skips the occlusion traces: the lightmap already carries the
+baked shadows, these lights only supply directions. `VisibleNode` fills `SurfaceInfo`'s light
+arrays only when the surface's texture has a normal map and `RenderDevice::PackNormalMaps` is set,
+so a level without a pack does no extra work.
+
+`DrawComplexSurface` transforms the positions into view space with `ObjectToView` and copies them
+into `D3D11PackLightBlock` (count, 8 position/1-over-radius-squared, 8 colours), which is part of
+the batch key, so surfaces needing different lights split into separate draws. `DrawEntry` uploads
+it to a small constant buffer and binds it at `b1`; the shader loops over the count, applies the
+same cubic falloff as `VertexLight::LightDistanceFalloff`, and accumulates `N.L` for the bump
+normal and for the geometric normal. The ratio is applied to the colour, clamped to 0.55..1.7, so
+the baked brightness and shadows survive and only the relief changes. With no light in range it
+falls back to the old camera-anchored light.
+
+Known limits: eight lights per surface (the strongest by colour times attenuation win), no
+per-light shadow test for the direction, and actor meshes still light per vertex.
+
 
 
 # Engineering notes

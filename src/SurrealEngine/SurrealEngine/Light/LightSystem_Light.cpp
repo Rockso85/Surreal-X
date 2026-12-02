@@ -296,6 +296,82 @@ static bool IsFogballBetweenCameraAndMesh(vec3 cameraPos, vec3 meshCenter, float
 	return t >= 0.0f && t <= rayLength;
 }
 
+
+int LightSystem::CollectSurfaceLights(const vec3& center, float radius, SurfaceLightSample* lights, int maxLights, bool specialLit)
+{
+	LightTree.CollectLights(center, radius);
+
+	int count = 0;
+	float weakest = 0.0f;
+
+	for (UActor* light : LightTree.CollectedLights)
+	{
+		if (!light || light->bCorona() || light->LightType() == LT_None)
+			continue;
+		if (light->bSpecialLit() != specialLit)
+			continue;
+
+		float lightRadius = light->WorldLightRadius();
+		if (lightRadius <= 0.0f)
+			continue;
+
+		vec3 L = light->Location() - center;
+		float distsqr = dot(L, L) / (lightRadius * lightRadius);
+		if (distsqr >= 1.0f)
+			continue;
+
+		vec3 color = LightmapBuilder::GetLightColor(light);
+		float attenuation = VertexLight::LightDistanceFalloff(distsqr);
+		float weight = (color.r + color.g + color.b) * attenuation;
+		if (weight <= 0.0f)
+			continue;
+
+		SurfaceLightSample sample;
+		sample.Location = light->Location();
+		sample.Color = color;
+		float invRadius = 1.0f / lightRadius;
+		sample.InvRadiusSquared = invRadius * invRadius;
+
+		if (count < maxLights)
+		{
+			lights[count++] = sample;
+			weakest = weight;
+			for (int i = 0; i < count; i++)
+			{
+				vec3 c = lights[i].Color;
+				float attenuationAtCenter = VertexLight::LightDistanceFalloff(dot(lights[i].Location - center, lights[i].Location - center) * lights[i].InvRadiusSquared);
+				float w = (c.r + c.g + c.b) * attenuationAtCenter;
+				if (i == 0 || w < weakest)
+					weakest = w;
+			}
+		}
+		else if (weight > weakest)
+		{
+			// Keep the strongest lights: eight is what the shader has room for.
+			int weakestIndex = 0;
+			float weakestWeight = -1.0f;
+			for (int i = 0; i < count; i++)
+			{
+				vec3 c = lights[i].Color;
+				float attenuationAtCenter = VertexLight::LightDistanceFalloff(dot(lights[i].Location - center, lights[i].Location - center) * lights[i].InvRadiusSquared);
+				float w = (c.r + c.g + c.b) * attenuationAtCenter;
+				if (weakestWeight < 0.0f || w < weakestWeight)
+				{
+					weakestWeight = w;
+					weakestIndex = i;
+				}
+			}
+			if (weight > weakestWeight)
+			{
+				lights[weakestIndex] = sample;
+				weakest = weight;
+			}
+		}
+	}
+
+	return count;
+}
+
 void LightSystem::InitVertexLight(VertexLight& out, UActor* actor, UZoneInfo* zoneActor, const vec4& boundingSphere)
 {
 	// AmbientGlow value 255 is a special pulsating effect used for powerups
