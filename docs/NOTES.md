@@ -98,7 +98,8 @@ package identity was renamed to `Rockso85.SurrealX`. The findings are unchanged.
    **after** the window is activated.
 8. `cl /Fo<dir>` exits 0 and writes **nothing** when given a directory path here - a whole build
    can report success with no objects. Always pass the explicit object file, and check it exists.
-9. A source list written from Python in text mode gets CRLF, so `xargs`/`cl` see `Engine.cpp`
+9. A source list written from Python in text mode gets CRLF, so `xargs`/`cl` see `Engine.cpp
+`
    and report `unrecognized source file type '...Engine.cpp?'` with exit 0. Write it with
    `newline=""`.
 10. **A packaged exe must export its activation factory.** The manifest activates
