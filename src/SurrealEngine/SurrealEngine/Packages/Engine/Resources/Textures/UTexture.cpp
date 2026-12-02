@@ -1,6 +1,9 @@
 
 #include "Precomp.h"
 #include "UTexture.h"
+#include "DDSLoader.h"
+#include <filesystem>
+#include "Utils/Logger.h"
 
 void UTexture::Load(ObjectStream* stream)
 {
@@ -129,4 +132,87 @@ void UTexture::UpdateFrame()
 	cur = cur->AnimNext();
 	if (!cur) cur = this;
 	AnimCurrent() = cur;
+}
+
+void UTexture::ApplyTextureOverrides(const std::string& gameRootFolder)
+{
+	if (OverridesResolved)
+		return;
+	OverridesResolved = true;
+
+	if (gameRootFolder.empty() || !package || exportIndex == 0)
+		return;
+
+	// GetExportName returns "<Package>.<Group>...<Name>", which is exactly the directory
+	// layout the DirectX 11 texture packs use: Textures/Ancient/Wall/BRIXK3.dds.
+	std::string exportName = package->GetExportName((int)exportIndex);
+	std::string relative;
+	for (char c : exportName)
+	{
+		if (c == '.' || c == (char)92)
+			relative += '/';
+		else
+			relative += c;
+	}
+
+	std::string root = gameRootFolder;
+	while (!root.empty() && (root.back() == '/' || root.back() == (char)92))
+		root.pop_back();
+	if (root.empty())
+		return;
+
+	const std::string base = root + "/Textures/" + relative;
+	std::error_code ec;
+
+	if (std::filesystem::exists(base + ".bump.dds", ec))
+		BumpMapPath = base + ".bump.dds";
+	if (std::filesystem::exists(base + ".height.dds", ec))
+		HeightMapPath = base + ".height.dds";
+
+	std::string note;
+	if (!BumpMapPath.empty())
+		note += " bump";
+	if (!HeightMapPath.empty())
+		note += " height";
+
+	dds::Image image;
+	std::string error;
+	if (!std::filesystem::exists(base + ".dds", ec) || !dds::Load(base + ".dds", image, error))
+	{
+		if (!note.empty())
+			OverrideNote = "Texture pack: " + exportName + " has" + note + " map(s)";
+		return;
+	}
+
+	TextureFormat format = TextureFormat::P8;
+	switch (image.Format)
+	{
+	case dds::Format::BC1: format = TextureFormat::BC1; break;
+	case dds::Format::BC2: format = TextureFormat::BC2; break;
+	case dds::Format::BC3: format = TextureFormat::BC3; break;
+	case dds::Format::BC4: format = TextureFormat::BC4; break;
+	case dds::Format::BC5: format = TextureFormat::BC5; break;
+	case dds::Format::BC7: format = TextureFormat::BC7; break;
+	case dds::Format::BGRA8: format = TextureFormat::BGRA8; break;
+	default: return;
+	}
+
+	UsedMipmaps.resize((int)image.Mips.size());
+	for (size_t i = 0; i < image.Mips.size(); i++)
+	{
+		UnrealMipmap& mip = UsedMipmaps[(int)i];
+		mip.Width = image.Mips[i].Width;
+		mip.Height = image.Mips[i].Height;
+		mip.UBits = 0;
+		mip.VBits = 0;
+		mip.Data.resize(image.Mips[i].Data.size());
+		if (!image.Mips[i].Data.empty())
+			memcpy(mip.Data.data(), image.Mips[i].Data.data(), image.Mips[i].Data.size());
+	}
+	UsedFormat = format;
+	DDSBaseApplied = true;
+
+	OverrideNote = "Texture pack: " + exportName + " <- " + dds::FormatName(image.Format) + " " +
+		std::to_string(image.Mips[0].Width) + "x" + std::to_string(image.Mips[0].Height) + ", " +
+		std::to_string((int)image.Mips.size()) + " mip(s)" + note;
 }
