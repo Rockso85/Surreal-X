@@ -81,6 +81,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float3 viewNormal : PixelViewNormal;
 					float3 objPos : PixelObjPos;
 					uint hitIndex : PixelHitIndex;
+					float nearClipDistance : SV_ClipDistance0;
 				};
 
 				cbuffer PackLights : register(b1)
@@ -152,6 +153,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float3 viewNormal : PixelViewNormal;
 					float3 objPos : PixelObjPos;
 					uint hitIndex : PixelHitIndex;
+					float nearClipDistance : SV_ClipDistance0;
 				};
 
 				cbuffer Uniforms
@@ -196,6 +198,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					output.viewPos = patch[0].viewPos * bary.x + patch[1].viewPos * bary.y + patch[2].viewPos * bary.z;
 					output.viewNormal = patch[0].viewNormal * bary.x + patch[1].viewNormal * bary.y + patch[2].viewNormal * bary.z;
 					output.hitIndex = patch[0].hitIndex;
+					output.nearClipDistance = patch[0].nearClipDistance * bary.x + patch[1].nearClipDistance * bary.y + patch[2].nearClipDistance * bary.z;
 
 					float3 objPos = patch[0].objPos * bary.x + patch[1].objPos * bary.y + patch[2].objPos * bary.z;
 
@@ -229,6 +232,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float4 viewPosition = mul(ObjectToView, float4(displaced, 1.0));
 					output.objPos = displaced;
 					output.viewPos = viewPosition.xyz;
+					output.nearClipDistance = dot(NearClip, viewPosition);
 					output.pos = mul(ObjectToProjection, float4(displaced, 1.0));
 					return output;
 				}
