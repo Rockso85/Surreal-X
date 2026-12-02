@@ -41,8 +41,8 @@ polygons, then the frame is re-orthonormalised with `cross`.
   0..1 first; the ray enters at the surface (depth 0) and walks down to the base while the UV
   follows the view direction, and the first step where the height field rises above the ray is
   the visible texel. Only recessed texels move, which is what reads as depth. The depth is a few
-  percent of the texture (0.004..0.036 UV from the `Relief intensity` slider, default 0.5 ->
-  0.02) and fades out past 2500 view units.
+  percent of the texture (0.002..0.032 UV from the `Relief intensity` slider, default 0.5 ->
+  0.017) and fades out past 2500 view units.
 
   Three earlier versions were rejected. A single offset of at most 0.02 UV was invisible. A six
   step march without refinement quantised almost every pixel to the same step (the data clusters
@@ -63,8 +63,12 @@ polygons, then the frame is re-orthonormalised with `cross`.
   direction built from the eye vector is view dependent, so it reads as a specular highlight
   sliding over the wall rather than as relief, and most Unreal lighting is baked into the
   lightmap, so the fallback covered most surfaces. The ratio against the unperturbed normal is
-  clamped to 0.75..1.3 and blended at 0.8 so flat areas keep their brightness, and with the
-  switch off no relief shading is applied at all.
+  clamped to 0.85..1.25 and blended by `Relief intensity * 0.8`, so the slider is the strength
+  of the whole effect and 0% leaves the surface exactly as vanilla. A fixed tangent-space light
+  was tried as a fallback for surfaces with no light actor in range (the pack maps are gentle, so
+  the shading otherwise only shows near real lights); it painted false relief over walls lit
+  entirely by the lightmap and made them look embossed, so the fallback is now no shading at all.
+  The normal slope is multiplied by 1.5, not 2: at 2 the mortar went black.
 Per-pixel lighting from the level's lights.
 
 `LightSystem::CollectSurfaceLights` walks `LightActorTree::CollectLights` around the polygon's own

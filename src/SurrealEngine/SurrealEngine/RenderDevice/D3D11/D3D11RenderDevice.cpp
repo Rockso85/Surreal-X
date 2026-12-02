@@ -2044,7 +2044,9 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 	info.packlights = {};
 	int lightCount = Surface.NumLights < SurfaceInfo::MaxSurfaceLights ? Surface.NumLights : SurfaceInfo::MaxSurfaceLights;
 	// z carries the relief slider (0..1 mapped to a UV range), w the per-pixel switch.
-	info.packlights.Params = vec4((float)lightCount, 0.0f, 0.004f + 0.032f * PackRelief, PackPerPixel ? 1.0f : 0.0f);
+	// y scales how strongly the relief is shaded (and therefore how far vanilla the walls are),
+	// z how deep the parallax goes, w whether the level's lights are used at all.
+	info.packlights.Params = vec4((float)lightCount, PackRelief, 0.002f + 0.030f * PackRelief, PackPerPixel ? 1.0f : 0.0f);
 	for (int i = 0; i < lightCount; i++)
 	{
 		vec4 viewPos = SceneConstants.ObjectToView * vec4(Surface.LightLocations[i], 1.0f);
@@ -2208,7 +2210,7 @@ void D3D11RenderDevice::SetPackLighting(const vec3& ambient, float scaleGlow, co
 		count = 8;
 
 	ActorPackLights = {};
-	ActorPackLights.Params = vec4((float)count, 1.0f, 0.004f + 0.032f * PackRelief, PackPerPixel ? 1.0f : 0.0f);
+	ActorPackLights.Params = vec4((float)count, PackRelief, 0.002f + 0.030f * PackRelief, PackPerPixel ? 1.0f : 0.0f);
 	ActorPackLights.Ambient = vec4(ambient, scaleGlow);
 	for (int i = 0; i < count; i++)
 	{
