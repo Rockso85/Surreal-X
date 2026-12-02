@@ -6,8 +6,7 @@ Usage:
   python uwp/portal.py get  <packagefullname> <path> [outfile]
   python uwp/portal.py launch <packagefullname> <appid>
 
-Set SURREAL_XBOX_HOST to the console's address; the default is the one this port was
-developed against.
+Set SURREAL_XBOX_HOST to the console's IP address before running.
 """
 
 import json
@@ -18,6 +17,8 @@ import urllib.parse
 import urllib.request
 
 HOST = os.environ.get("SURREAL_XBOX_HOST")
+if not HOST:
+    raise SystemExit("SURREAL_XBOX_HOST is not set: set it to the console's IP address")
 BASE = "https://%s:11443" % HOST
 
 CTX = ssl.create_default_context()
