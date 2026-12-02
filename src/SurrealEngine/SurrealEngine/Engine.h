@@ -156,8 +156,7 @@ public:
 	void ApplyDeadzone(float deadzone);
 	void ApplyAutoSwitch(bool enabled);
 	void ApplyCrosshair(bool enabled);
-	void ApplyNormalMaps(bool enabled);
-	void ApplyHeightMaps(bool enabled);
+	void ApplySurfaceDetail(bool enabled);
 	void ApplyVibration(int intensity);
 	// Called for every sound an actor plays, so a shot can be felt the moment it is fired
 	// rather than guessed from a held trigger.
@@ -231,8 +230,7 @@ public:
 	float consoleMenuDeadzone = 0.22f;
 	bool consoleAutoSwitch = true;
 	bool consoleCrosshair = true;
-	bool consoleNormalMaps = true;
-	bool consoleHeightMaps = true;
+	bool consoleSurfaceDetail = true;
 	// 0..10, 0 meaning off; firing, taking damage and landing scale by it.
 	int consoleVibration = 10;
 	struct RumbleChannel

@@ -199,10 +199,9 @@ void Engine::Run()
 	consoleGamepad.SetStickDeadzone(consoleMenuDeadzone);
 	consoleAutoSwitch = IniBool("SurrealConsole", "AutoSwitch", true);
 	consoleCrosshair = IniBool("SurrealConsole", "Crosshair", true);
-	// Texture pack maps: our own switches, because the pack is applied by this port and not
-	// by the game. Both on by default so a pack looks as intended out of the box.
-	consoleNormalMaps = IniBool("SurrealConsole", "NormalMaps", true);
-	consoleHeightMaps = IniBool("SurrealConsole", "HeightMaps", true);
+	// Texture pack maps: our own switch, because the pack is applied by this port and not by
+	// the game. On by default so a pack looks as intended out of the box.
+	consoleSurfaceDetail = IniBool("SurrealConsole", "DetailMaps", true);
 	consoleCrosshairStyle = atoi(packages->GetIniValue("user", "SurrealConsole", "CrosshairStyle", "0").c_str());
 	if (consoleCrosshairStyle < 0 || consoleCrosshairStyle > 5)
 		consoleCrosshairStyle = 0;
@@ -231,8 +230,8 @@ void Engine::Run()
 	render = std::make_unique<RenderSubsystem>(window->GetRenderDevice());
 	if (RenderDevice* device = window->GetRenderDevice())
 	{
-		device->PackNormalMaps = consoleNormalMaps;
-		device->PackHeightMaps = consoleHeightMaps;
+		device->PackNormalMaps = consoleSurfaceDetail;
+		device->PackHeightMaps = consoleSurfaceDetail;
 	}
 
 	if (engine->LaunchInfo.ue1Version > 219 && !client->StartupFullscreen)
@@ -2568,11 +2567,10 @@ namespace
 			AutoAim = 7,
 			AutoSwitch = 8,
 			Crosshair = 9,
-			NormalMaps = 10,
-			HeightMaps = 11,
-			MusicVolume = 12,
-			SoundVolume = 13,
-			Back = 14
+			SurfaceDetail = 10,
+			MusicVolume = 11,
+			SoundVolume = 12,
+			Back = 13
 	};
 
 	// Fixed number of writable slots; the load page lists only the ones that exist.
@@ -2653,12 +2651,11 @@ void Engine::BuildConsoleOverlayPage()
 		addItem("Auto aim: " + OnOff(consoleAutoAim), 7);
 		addItem("Auto weapon switch: " + OnOff(consoleAutoSwitch), 8);
 		addItem("Crosshair: " + OnOff(consoleCrosshair), 9);
-		// Texture pack maps. Both only do anything where a pack supplies the map for a texture.
-		addItem("Normal maps: " + OnOff(consoleNormalMaps), 10);
-		addItem("Height maps: " + OnOff(consoleHeightMaps), 11);
-		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 12);
-		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 13);
-		addItem("Back", 14);
+		// Texture pack maps, as one switch: they only do anything where a pack supplies them.
+		addItem("Bump and height maps: " + OnOff(consoleSurfaceDetail), 10);
+		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 11);
+		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 12);
+		addItem("Back", 13);
 	}
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save)
 	{
@@ -2798,12 +2795,8 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			ApplyCrosshair(step > 0.0f);
 			BuildConsoleOverlayPage();
 			break;
-		case ConsoleOverlaySetting::NormalMaps:
-			ApplyNormalMaps(step > 0.0f);
-			BuildConsoleOverlayPage();
-			break;
-		case ConsoleOverlaySetting::HeightMaps:
-			ApplyHeightMaps(step > 0.0f);
+		case ConsoleOverlaySetting::SurfaceDetail:
+			ApplySurfaceDetail(step > 0.0f);
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::MusicVolume:
@@ -2842,12 +2835,8 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			ApplyCrosshair(!consoleCrosshair);
 			BuildConsoleOverlayPage();
 			break;
-		case ConsoleOverlaySetting::NormalMaps:
-			ApplyNormalMaps(!consoleNormalMaps);
-			BuildConsoleOverlayPage();
-			break;
-		case ConsoleOverlaySetting::HeightMaps:
-			ApplyHeightMaps(!consoleHeightMaps);
+		case ConsoleOverlaySetting::SurfaceDetail:
+			ApplySurfaceDetail(!consoleSurfaceDetail);
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::Back:
@@ -3299,22 +3288,18 @@ void Engine::ApplyAutoSwitch(bool enabled)
 }
 
 
-void Engine::ApplyNormalMaps(bool enabled)
+void Engine::ApplySurfaceDetail(bool enabled)
 {
-	consoleNormalMaps = enabled;
+	// One switch for both maps. They are split only inside the renderer, where the normal map and
+	// the parallax offset are separate pieces of shader work.
+	consoleSurfaceDetail = enabled;
 	if (window && window->GetRenderDevice())
+	{
 		window->GetRenderDevice()->PackNormalMaps = enabled;
-	packages->SetIniValue("user", "SurrealConsole", "NormalMaps", enabled ? "True" : "False");
-	LogMessage(std::string("Console menu: normal maps ") + (enabled ? "on" : "off"));
-}
-
-void Engine::ApplyHeightMaps(bool enabled)
-{
-	consoleHeightMaps = enabled;
-	if (window && window->GetRenderDevice())
 		window->GetRenderDevice()->PackHeightMaps = enabled;
-	packages->SetIniValue("user", "SurrealConsole", "HeightMaps", enabled ? "True" : "False");
-	LogMessage(std::string("Console menu: height maps ") + (enabled ? "on" : "off"));
+	}
+	packages->SetIniValue("user", "SurrealConsole", "DetailMaps", enabled ? "True" : "False");
+	LogMessage(std::string("Console menu: bump and height maps ") + (enabled ? "on" : "off"));
 }
 
 void Engine::ApplyCrosshair(bool enabled)
