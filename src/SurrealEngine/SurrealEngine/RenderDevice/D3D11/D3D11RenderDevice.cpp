@@ -2895,6 +2895,7 @@ void D3D11RenderDevice::AddDrawBatch()
 		Batch.SceneIndexEnd = SceneIndexPos;
 		QueuedBatches.push_back(Batch);
 		Batch.SceneIndexStart = SceneIndexPos;
+		Batch.PackLights = D3D11PackLightBlock();
 	}
 }
 
@@ -2968,7 +2969,8 @@ void D3D11RenderDevice::DrawEntry(const DrawBatchEntry& entry)
 	Context->PSSetConstantBuffers(1, 1, packLightBuffers);
 	Context->PSSetShader(entry.Pipeline->PixelShader, nullptr, 0);
 
-	bool tessellating = entry.PackLights.Tess.x > 0.5f && ScenePass.HullShader && ScenePass.DomainShader;
+	bool tessellating = entry.PackLights.Tess.x > 0.5f && entry.Heightmap && entry.Heightmap != nulltex &&
+		ScenePass.HullShader && ScenePass.DomainShader;
 	if (tessellating)
 	{
 		Context->HSSetShader(ScenePass.HullShader, nullptr, 0);
