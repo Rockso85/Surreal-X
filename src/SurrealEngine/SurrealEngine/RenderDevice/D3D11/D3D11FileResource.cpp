@@ -81,7 +81,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float3 viewNormal : PixelViewNormal;
 					float3 objPos : PixelObjPos;
 					uint hitIndex : PixelHitIndex;
-					float nearClipDistance : SV_ClipDistance0;
 				};
 
 				cbuffer PackLights : register(b1)
@@ -153,7 +152,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float3 viewNormal : PixelViewNormal;
 					float3 objPos : PixelObjPos;
 					uint hitIndex : PixelHitIndex;
-					float nearClipDistance : SV_ClipDistance0;
 				};
 
 				cbuffer Uniforms
@@ -198,7 +196,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					output.viewPos = patch[0].viewPos * bary.x + patch[1].viewPos * bary.y + patch[2].viewPos * bary.z;
 					output.viewNormal = patch[0].viewNormal * bary.x + patch[1].viewNormal * bary.y + patch[2].viewNormal * bary.z;
 					output.hitIndex = patch[0].hitIndex;
-					output.nearClipDistance = patch[0].nearClipDistance * bary.x + patch[1].nearClipDistance * bary.y + patch[2].nearClipDistance * bary.z;
 
 					float3 objPos = patch[0].objPos * bary.x + patch[1].objPos * bary.y + patch[2].objPos * bary.z;
 
@@ -215,17 +212,23 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float3 p0 = patch[0].objPos;
 					float3 p1 = patch[1].objPos;
 					float3 p2 = patch[2].objPos;
-					float3 normal = normalize(cross(p1 - p0, p2 - p0));
+					float3 edgeA = p1 - p0;
+					float3 edgeB = p2 - p0;
+					float3 edgeNormal = cross(edgeA, edgeB);
+					float edgeLength = dot(edgeNormal, edgeNormal);
+					float3 normal = edgeLength > 1e-12 ? edgeNormal * rsqrt(edgeLength) : float3(0.0, 0.0, 0.0);
 					float3 centre = patch[0].viewPos + patch[1].viewPos + patch[2].viewPos;
 					if (dot(mul((float3x3)ObjectToView, normal), centre) > 0.0)
 						normal = -normal;
 
-					float3 displaced = objPos + normal * (height * fade * TessParams.z);
+					// Bounded: whatever reaches this point, a surface can move by at most a few
+					// units, so a bad parameter shows up as flat geometry, never as a vanished level.
+					float offset = clamp(height * fade, -1.0, 1.0) * min(max(TessParams.z, 0.0), 4.0);
+					float3 displaced = objPos + normal * offset;
 					float4 viewPosition = mul(ObjectToView, float4(displaced, 1.0));
 					output.objPos = displaced;
 					output.viewPos = viewPosition.xyz;
 					output.pos = mul(ObjectToProjection, float4(displaced, 1.0));
-					output.nearClipDistance = dot(NearClip, viewPosition);
 					return output;
 				}
 			)";
