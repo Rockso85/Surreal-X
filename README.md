@@ -41,12 +41,12 @@ upstream commit `4e693679`.
 
 ## Getting the build
 
-`dist/SurrealX-1.0.0.48.msix` is the signed package; the checksum is in the `.sha256` file beside
+`dist/SurrealX-1.0.0.msix` is the signed package; the checksum is in the `.sha256` file beside
 it, and the same file is attached to the GitHub release.
 
 To install on a console in Developer Mode:
 
-    WinAppDeployCmd.exe install -file dist\SurrealX-1.0.0.48.msix -ip <console-ip>
+    WinAppDeployCmd.exe install -file dist\SurrealX-1.0.0.msix -ip <console-ip>
 
 The package is signed with a self-signed certificate (`CN=SurrealUWPDev`). The public half that
 matches this package is `dist/SurrealUWPDev.cer`; install it on the console first (Device Portal →
