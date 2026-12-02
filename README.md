@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.1.1 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.1.2 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
@@ -35,7 +35,7 @@ of retail Store distribution — this is a Developer Mode homebrew package.
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.1.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.2.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -89,9 +89,9 @@ DDS, with their mip chains; the override is resolved once per texture and logged
 `Texture pack: <Package>.<Group>.<Name> <- <format> <w>x<h>, N mip(s)`.
 
 Both maps are used on level geometry. The height map is traced as a short occlusion march
-(six steps, refined between the last two) along the view ray, so recessed texels slip behind
+(eight steps, refined between the last two) along the view ray, so recessed texels slip behind
 raised ones instead of the whole texture moving; the depth is a few percent of the texture and is
-scaled by the `Relief intensity` slider. The normal map is shaded per pixel from the level's own
+scaled by the `Relief intensity` slider (0.4-3.6%). The normal map is shaded per pixel from the level's own
 lights: up to eight lights near each surface come from the engine's light tree, so a torch lights
 the side of a brick that faces it and the relief changes as lights move. Unreal's lightmap stays
 the diffuse term, so shadows and overall brightness are unchanged; only the direction the relief
