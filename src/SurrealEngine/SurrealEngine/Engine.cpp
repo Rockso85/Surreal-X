@@ -141,6 +141,20 @@ static std::string MapLabelFromURL(const std::string& url)
 	return label.empty() ? std::string("map") : label;
 }
 
+static std::string SaveSlotMapLabel(PackageManager* packageManager, UnrealURL url)
+{
+	// A save travel string carries only the slot number; the map name the save recorded is
+	// what the loading screen should name.
+	const std::string slot = url.GetOption("load");
+	if (!slot.empty())
+	{
+		const std::string mapName = packageManager->GetIniValue("user", "SaveGame", "MapName" + slot);
+		if (!mapName.empty())
+			return MapLabelFromURL(mapName);
+	}
+	return "saved game";
+}
+
 static unsigned long long NowMilliseconds()
 {
 	using namespace std::chrono;
@@ -403,7 +417,7 @@ void Engine::Run()
 		if (ClientTravelInfo.URL.HasOption("load"))
 		{
 			UnrealURL url(ClientTravelInfo.URL);
-			BeginLoadingScreen("saved game");
+			BeginLoadingScreen(SaveSlotMapLabel(packages.get(), url));
 			LoadFromSaveFile(url);
 			EndLoadingScreen();
 			PossessSavedPlayer();
@@ -733,7 +747,9 @@ void Engine::DrawLoadingOverlay(RenderSubsystem& render)
 	if (!loadingScreenVisible)
 		return;
 
-	UFont* font = canvas ? canvas->SmallFont() : nullptr;
+	// MedFont is the largest font the canvas carries for HUD-sized text; fall back if an
+	// install does not provide it.
+	UFont* font = canvas ? (canvas->MedFont() ? canvas->MedFont() : canvas->SmallFont()) : nullptr;
 	if (!font)
 		return;
 
@@ -743,21 +759,24 @@ void Engine::DrawLoadingOverlay(RenderSubsystem& render)
 		render.DrawText(font, color, 0.0f, 0.0f, curX, curY, curXL, curYL, false, s, PF_NoSmooth | PF_Masked, false);
 	};
 
-	// Canvas units, same as the menu overlay, so HUD scale moves this with everything else.
+	// Canvas units, so HUD scale moves this with everything else.
+	const float spaceX = viewport ? viewport->ViewportWidth() / render.GetUICanvasScale() : 0.0f;
 	const float spaceY = viewport ? viewport->ViewportHeight() / render.GetUICanvasScale() : 720.0f;
-	float y = spaceY * 0.42f;
+	if (spaceX <= 0.0f)
+		return;
 
-	const std::string title = "SURREAL X";
-	const std::string line = "LOADING " + loadingScreenLabel;
+	const std::string line = "Now Loading '" + loadingScreenLabel + "'";
+	const vec2 size = render.GetTextSize(font, line);
+	const float x = (spaceX - size.x) * 0.5f;
+	const float y = (spaceY - size.y) * 0.5f;
+
+	// There is no bold bitmap font, and scaling one up smears it, so the line is drawn
+	// twice one canvas unit apart over a shadow.
 	const vec4 shadow(0.0f, 0.0f, 0.0f, 1.0f);
-	text(title, shadow, 82.0f, y + 2.0f);
-	text(title, vec4(1.0f), 80.0f, y);
-	y += 46.0f;
-	text(line, shadow, 82.0f, y + 2.0f);
-	text(line, vec4(1.0f, 0.85f, 0.2f, 1.0f), 80.0f, y);
-	y += 34.0f;
-	text("The map is loading - this takes a moment.", shadow, 82.0f, y + 2.0f);
-	text("The map is loading - this takes a moment.", vec4(0.75f, 0.75f, 0.75f, 1.0f), 80.0f, y);
+	const vec4 color(1.0f, 1.0f, 1.0f, 1.0f);
+	text(line, shadow, x + 2.0f, y + 2.0f);
+	text(line, color, x, y);
+	text(line, color, x + 1.0f, y);
 #else
 	(void)render;
 #endif
