@@ -134,6 +134,52 @@ void UTexture::UpdateFrame()
 	AnimCurrent() = cur;
 }
 
+
+static bool PackFormat(dds::Format format, TextureFormat& out)
+{
+	switch (format)
+	{
+	case dds::Format::BC1: out = TextureFormat::BC1; return true;
+	case dds::Format::BC2: out = TextureFormat::BC2; return true;
+	case dds::Format::BC3: out = TextureFormat::BC3; return true;
+	case dds::Format::BC4: out = TextureFormat::BC4; return true;
+	case dds::Format::BC5: out = TextureFormat::BC5; return true;
+	case dds::Format::BC7: out = TextureFormat::BC7; return true;
+	case dds::Format::BGRA8: out = TextureFormat::BGRA8; return true;
+	default: return false;
+	}
+}
+
+static bool LoadPackMipmaps(const std::string& path, Array<UnrealMipmap>& mipmaps, TextureFormat& format, int& sizeU, int& sizeV)
+{
+	dds::Image image;
+	std::string error;
+	if (!dds::Load(path, image, error) || image.Mips.empty())
+		return false;
+
+	TextureFormat packFormat = TextureFormat::P8;
+	if (!PackFormat(image.Format, packFormat))
+		return false;
+
+	mipmaps.resize((int)image.Mips.size());
+	for (size_t i = 0; i < image.Mips.size(); i++)
+	{
+		UnrealMipmap& mip = mipmaps[(int)i];
+		mip.Width = image.Mips[i].Width;
+		mip.Height = image.Mips[i].Height;
+		mip.UBits = 0;
+		mip.VBits = 0;
+		mip.Data.resize(image.Mips[i].Data.size());
+		if (!image.Mips[i].Data.empty())
+			memcpy(mip.Data.data(), image.Mips[i].Data.data(), image.Mips[i].Data.size());
+	}
+
+	format = packFormat;
+	sizeU = image.Mips[0].Width;
+	sizeV = image.Mips[0].Height;
+	return true;
+}
+
 void UTexture::ApplyTextureOverrides(const std::string& gameRootFolder)
 {
 	if (OverridesResolved)
@@ -169,10 +215,13 @@ void UTexture::ApplyTextureOverrides(const std::string& gameRootFolder)
 	if (std::filesystem::exists(base + ".height.dds", ec))
 		HeightMapPath = base + ".height.dds";
 
+	bool haveBump = !BumpMapPath.empty() && LoadPackMipmaps(BumpMapPath, BumpMipmaps, BumpFormat, BumpSizeU, BumpSizeV);
+	bool haveHeight = !HeightMapPath.empty() && LoadPackMipmaps(HeightMapPath, HeightMipmaps, HeightFormat, HeightSizeU, HeightSizeV);
+
 	std::string note;
-	if (!BumpMapPath.empty())
+	if (haveBump)
 		note += " bump";
-	if (!HeightMapPath.empty())
+	if (haveHeight)
 		note += " height";
 
 	dds::Image image;
@@ -185,17 +234,8 @@ void UTexture::ApplyTextureOverrides(const std::string& gameRootFolder)
 	}
 
 	TextureFormat format = TextureFormat::P8;
-	switch (image.Format)
-	{
-	case dds::Format::BC1: format = TextureFormat::BC1; break;
-	case dds::Format::BC2: format = TextureFormat::BC2; break;
-	case dds::Format::BC3: format = TextureFormat::BC3; break;
-	case dds::Format::BC4: format = TextureFormat::BC4; break;
-	case dds::Format::BC5: format = TextureFormat::BC5; break;
-	case dds::Format::BC7: format = TextureFormat::BC7; break;
-	case dds::Format::BGRA8: format = TextureFormat::BGRA8; break;
-	default: return;
-	}
+	if (!PackFormat(image.Format, format) || image.Mips.empty())
+		return;
 
 	UsedMipmaps.resize((int)image.Mips.size());
 	for (size_t i = 0; i < image.Mips.size(); i++)

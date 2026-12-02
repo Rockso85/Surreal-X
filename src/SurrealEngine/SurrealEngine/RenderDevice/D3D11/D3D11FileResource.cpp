@@ -29,6 +29,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float2 texCoord3 : PixelTexCoordThree;
 				float2 texCoord4 : PixelTexCoordFour;
 				float4 color : PixelColor;
+				float3 viewPos : PixelViewPos;
 				uint hitIndex : PixelHitIndex;
 				float nearClipDistance : SV_ClipDistance0;
 			};
@@ -46,6 +47,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			{
 				Output output;
 				output.pos = mul(ObjectToProjection, float4(input.Position, 1.0));
+				output.viewPos = mul(ObjectToView, float4(input.Position, 1.0)).xyz;
 				output.nearClipDistance = dot(NearClip, mul(ObjectToView, float4(input.Position, 1.0)));
 				output.flags = input.Flags;
 				output.texCoord = input.TexCoord;
@@ -70,6 +72,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float2 texCoord3 : PixelTexCoordThree;
 				float2 texCoord4 : PixelTexCoordFour;
 				float4 color : PixelColor;
+				float3 viewPos : PixelViewPos;
 				uint hitIndex : PixelHitIndex;
 			};
 
@@ -86,11 +89,15 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			SamplerState samplerTexLightmap;
 			SamplerState samplerTexMacro;
 			SamplerState samplerTexDetail;
+			SamplerState samplerTexBump;
+			SamplerState samplerTexHeight;
 
 			Texture2D tex;
 			Texture2D texLightmap;
 			Texture2D texMacro;
 			Texture2D texDetail;
+			Texture2D texBump;
+			Texture2D texHeight;
 
 			float4 darkClamp(float4 c)
 			{
@@ -104,6 +111,32 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			float4 textureLightmap(float2 uv) { return texLightmap.Sample(samplerTexLightmap, uv); }
 			float4 textureDetail(float2 uv) { return texDetail.Sample(samplerTexDetail, uv); }
 
+			// BSP polygons carry no tangents and the engine keeps no world space normal, so the
+			// frame comes from screen space derivatives. It is stable within a polygon, which is
+			// enough for relief shading and a small parallax offset.
+			void packFrame(float3 viewPos, float2 uv, out float3 tangent, out float3 bitangent, out float3 normal)
+			{
+				float3 dpdx = ddx(viewPos);
+				float3 dpdy = ddy(viewPos);
+				float2 duvdx = ddx(uv);
+				float2 duvdy = ddy(uv);
+
+				tangent = dpdx * duvdy.y - dpdy * duvdx.y;
+				normal = cross(dpdx, dpdy);
+				if (dot(normal, normalize(-viewPos)) < 0.0)
+					normal = -normal;
+				tangent = normalize(tangent);
+				bitangent = cross(normal, tangent);
+				tangent = cross(bitangent, normal);
+			}
+
+			float3 packNormal(float2 uv, float3 tangent, float3 bitangent, float3 normal)
+			{
+				float2 xy = texBump.Sample(samplerTexBump, uv).rg * 2.0 - 1.0;
+				float3 tangentNormal = float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
+				return normalize(tangent * tangentNormal.x + bitangent * tangentNormal.y + normal * tangentNormal.z);
+			}
+
 			Output main(Input input)
 			{
 				Output output;
@@ -111,8 +144,36 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float actorXBlending = (input.flags & 32) != 0 ? 1.5 : 1.0;
 				float oneXBlending = (input.flags & 64) != 0 ? 1.0 : 2.0;
 
-				output.outColor = darkClamp(textureTex(input.texCoord)) * input.color;
+				bool hasBump = (input.flags & 128) != 0;
+				bool hasHeight = (input.flags & 256) != 0;
+
+				float2 uv = input.texCoord;
+				float3 toEye = normalize(-input.viewPos);
+				float3 tangent, bitangent, viewNormal;
+				if (hasBump || hasHeight)
+					packFrame(input.viewPos, uv, tangent, bitangent, viewNormal);
+
+				if (hasHeight)
+				{
+					// One step parallax: cheap, and it does not depend on the baked lighting.
+					float height = texHeight.Sample(samplerTexHeight, uv).r;
+					float3 eyeTangent = float3(dot(toEye, tangent), dot(toEye, bitangent), dot(toEye, viewNormal));
+					float2 offset = -(eyeTangent.xy / max(eyeTangent.z, 0.35)) * (height - 0.5) * 0.04;
+					uv += clamp(offset, -0.02, 0.02);
+				}
+
+				output.outColor = darkClamp(textureTex(uv)) * input.color;
 				output.outColor.rgb *= actorXBlending;
+
+				if (hasBump)
+				{
+					// Camera relative light: the map shows relief without fighting the lightmaps,
+					// and unperturbed areas keep their original brightness.
+					float3 lightDir = normalize(toEye + float3(-0.45, 0.55, 0.0));
+					float3 bumpNormal = packNormal(uv, tangent, bitangent, viewNormal);
+					float shade = saturate(dot(bumpNormal, lightDir)) / max(dot(viewNormal, lightDir), 0.35);
+					output.outColor.rgb *= lerp(1.0, clamp(shade, 0.55, 1.7), 0.85);
+				}
 
 				if ((input.flags & 2) != 0) // Macro texture
 				{

@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.0.3 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.0.4 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
@@ -36,7 +36,7 @@ renderer still uses the game's baked lighting, so they do not change the picture
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.0.3.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.0.4.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -88,9 +88,11 @@ mod page describes. Base textures support DXT1/DXT3/DXT5, BC5, BC7 and uncompres
 DDS, with their mip chains; the override is resolved once per texture and logged as
 `Texture pack: <Package>.<Group>.<Name> <- <format> <w>x<h>, N mip(s)`.
 
-Bump and height maps are located and loaded next to the base texture, but nothing samples
-them yet: this renderer lights surfaces from the game's baked vertex colours and lightmaps,
-so a normal map has no lighting to perturb. Adding that shading is the next roadmap item.
+Both maps are now used on level geometry. The height map drives a small parallax offset, and
+the normal map shades the surface with a light anchored to the camera, because Unreal's
+lighting is baked into vertex colours and lightmaps: there are no dynamic lights to perturb,
+so a camera-relative light is what makes the relief readable without flattening the level.
+Geometry without the maps keeps its original shading.
 
 ## Building from source
 
@@ -128,11 +130,10 @@ requests, so the fork is distributed here instead.
 
 ## Roadmap
 
-**Next major work: shade the normal and height maps.** DDS base textures now load (see
-[Texture packs](#texture-packs)), so HD packs work. The bump and height maps that ship beside
-them are found but unused: the scene shader is texture x vertex colour x lightmap, with no
-per-pixel lighting for a normal map to perturb. Next is a tangent frame plus per-pixel
-lighting (or at minimum parallax from the height map, which needs no lighting at all).
+**Next major work: real lighting for the normal maps.** They currently respond to a light
+anchored to the camera. Per-pixel lighting from the level's own lights (torches, projectors,
+the sky light) would make them move with the world and cast the specular highlights the pack
+was authored for.
 
 After that, roughly in order: asynchronous map loading to cut the load screen short, autosave and
 suspend/resume handling, controller remapping and per-axis aim tuning, and loading custom maps

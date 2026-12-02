@@ -24,11 +24,28 @@ Log lines, capped at 40 per run so a full pack does not bury everything else:
     Texture pack: Ancient.Wall.BRIXK3 <- BC1 512x512, 10 mip(s) bump height
     Texture pack: Ancient.Wall.BRIXK3 has bump height map(s)      (no base .dds for this one)
 
-Bump and height paths are stored on the UTexture (`BumpMapPath`, `HeightMapPath`) for the shader
-work. Nothing samples them yet: `shaders/Scene.frag` (embedded in `D3D11FileResource.cpp`) is
-`texture * vertex colour * lightmap`, and UE1 lighting is baked into those, so a normal map has no
-lighting term to modulate. Normal mapping therefore needs a per-pixel lighting model, or at least
-a tangent frame plus parallax from the height map, which is visible without lighting.
+Bump and height paths are stored on the UTexture together with their decoded mipmaps
+(`BumpMipmaps`/`HeightMipmaps`), and `D3D11RenderDevice::GetPackTexture` describes each one as a
+`TextureInfo` with a high-bit cache id so the normal upload path creates the D3D11 texture. Batch
+entries carry both, `DrawEntry` binds them to t4/t5 (s4/s5), and the vertex flags gain bit 128
+(normal map) and 256 (height map) so the shader only runs the extra work where a map exists.
+
+Shading lives in `shaders/Scene.frag`. The vertex shader now also passes the view space position,
+which is enough to build a tangent frame from `ddx`/`ddy` of the position and the UVs: UE1 BSP
+polygons have no tangents and the engine keeps no per-pixel normal, and the derivative frame is
+stable inside a polygon. The normal is flipped to face the camera because winding differs between
+polygons, then the frame is re-orthonormalised with `cross`.
+
+- Height: one sample drives a parallax offset of at most 0.02 UV, scaled by the view vector in
+  tangent space. It needs no lighting, so it shows on any surface.
+- Normal: the map is unswizzled from BC1 RGB, Z reconstructed, transformed into view space, and
+  compared against a light direction built from the eye vector plus a screen space offset
+  (up and left). The ratio against the unperturbed normal is clamped to 0.55..1.7 so flat areas
+  keep their original brightness and no surface can go black.
+
+Real per-pixel lighting would need the level's light list per surface; that is the next step, and
+until then a torch moving past a wall will not change its normal-mapped shading.
+
 
 # Engineering notes
 

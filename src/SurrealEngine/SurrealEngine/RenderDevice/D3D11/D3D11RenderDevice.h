@@ -189,6 +189,8 @@ public:
 		D3D11CachedTexture* Lightmap = nullptr;
 		D3D11CachedTexture* Detailtex = nullptr;
 		D3D11CachedTexture* Macrotex = nullptr;
+		D3D11CachedTexture* Bumpmap = nullptr;
+		D3D11CachedTexture* Heightmap = nullptr;
 		uint32_t TexSamplerMode = 0;
 		uint32_t DetailtexSamplerMode = 0;
 		uint32_t MacrotexSamplerMode = 0;
@@ -254,9 +256,12 @@ private:
 		D3D11CachedTexture* macrotex;
 		D3D11CachedTexture* detailtex;
 		D3D11CachedTexture* fogmap;
+		D3D11CachedTexture* bumpmap;
+		D3D11CachedTexture* heightmap;
 		vec4* editorcolor;
 	};
 	void DrawComplexSurfaceFaces(const ComplexSurfaceInfo& info);
+	D3D11CachedTexture* GetPackTexture(TextureInfo* base, bool bump);
 
 	void ReleaseSwapChainResources();
 	bool UpdateSwapChain();
@@ -425,6 +430,8 @@ inline void D3D11RenderDevice::SetDescriptorSet(uint32_t PolyFlags, D3D11CachedT
 		Batch.TexSamplerMode = samplermode;
 		Batch.DetailtexSamplerMode = 0;
 		Batch.MacrotexSamplerMode = 0;
+		Batch.Bumpmap = nullptr;
+		Batch.Heightmap = nullptr;
 	}
 }
 
@@ -437,13 +444,15 @@ inline void D3D11RenderDevice::SetDescriptorSet(uint32_t PolyFlags, const Comple
 	int detailsamplermode = info.detailtex->DummyMipmapCount << 2;
 	int macrosamplermode = info.macrotex->DummyMipmapCount << 2;
 
-	if (Batch.Tex != info.tex || Batch.TexSamplerMode != samplermode || Batch.Lightmap != info.lightmap || Batch.Detailtex != info.detailtex || Batch.DetailtexSamplerMode != detailsamplermode || Batch.Macrotex != info.macrotex || Batch.MacrotexSamplerMode != macrosamplermode)
+	if (Batch.Tex != info.tex || Batch.TexSamplerMode != samplermode || Batch.Lightmap != info.lightmap || Batch.Detailtex != info.detailtex || Batch.DetailtexSamplerMode != detailsamplermode || Batch.Macrotex != info.macrotex || Batch.MacrotexSamplerMode != macrosamplermode || Batch.Bumpmap != info.bumpmap || Batch.Heightmap != info.heightmap)
 	{
 		AddDrawBatch();
 		Batch.Tex = info.tex;
 		Batch.Lightmap = info.lightmap;
 		Batch.Detailtex = info.detailtex;
 		Batch.Macrotex = info.macrotex;
+		Batch.Bumpmap = info.bumpmap;
+		Batch.Heightmap = info.heightmap;
 		Batch.TexSamplerMode = samplermode;
 		Batch.DetailtexSamplerMode = detailsamplermode;
 		Batch.MacrotexSamplerMode = macrosamplermode;

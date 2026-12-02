@@ -37,6 +37,12 @@ public:
 	std::string HeightMapPath;
 	std::string OverrideNote;
 	bool DDSBaseApplied = false;
+	Array<UnrealMipmap> BumpMipmaps;
+	Array<UnrealMipmap> HeightMipmaps;
+	TextureFormat BumpFormat = TextureFormat::P8;
+	TextureFormat HeightFormat = TextureFormat::P8;
+	int BumpSizeU = 0, BumpSizeV = 0;
+	int HeightSizeU = 0, HeightSizeV = 0;
 	Array<UnrealMipmap> UsedMipmaps, UncompressedMipmaps, CompressedMipmaps;
 	bool TextureModified = false;
 	int RealtimeChangeCount = 0;
