@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.0.5 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.0.6 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
@@ -36,7 +36,7 @@ renderer still uses the game's baked lighting, so they do not change the picture
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.0.5.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.0.6.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -94,9 +94,9 @@ lighting is baked into vertex colours and lightmaps: there are no dynamic lights
 so a camera-relative light is what makes the relief readable without flattening the level.
 Geometry without the maps keeps its original shading.
 
-Both can be switched off from the settings page (`Normal maps`, `Height maps`) without deleting
-files; the choice is saved in the user ini as `SurrealConsole/NormalMaps` and
-`SurrealConsole/HeightMaps`.
+Both are controlled by one switch on the settings page (`Bump and height maps`), so a pack can
+be compared against the original look without deleting files; the choice is saved in the user
+ini as `SurrealConsole/DetailMaps`.
 
 ## Building from source
 
