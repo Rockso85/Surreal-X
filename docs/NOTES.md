@@ -1779,3 +1779,16 @@ file is read either. If the pale floor survives both, the pack is not involved.
 Surfaces the level gives no material to are no longer painted with the engine's placeholder texture;
 they are left out, which is what the level's own geometry expects. The draw-time probe named them:
 `kind null-material`, ordinary flags, valid lightmaps.
+
+## The pale floor: solved (1.1.75)
+
+The floor was BSP surfaces the level gives no material to. Two things had to be true for it to
+show: the surface had no texture, and the renderer painted the engine's placeholder over it anyway.
+The original engine's levels expect such a surface to be left out, and skipping it removes the pale
+mass completely - confirmed on the console in 1.1.74.
+
+The pack is back on in this build. It was never bound to those surfaces (the probe showed `bump no`)
+and the floor stayed clean with it re-enabled, so relief, parallax and pack shading return.
+
+Worth knowing for anything similar: the game is read from the USB drive (E:\Unreal), so every build
+sees byte-identical game files. That rules out texture data as a cause of anything here.
