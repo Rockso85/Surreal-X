@@ -1033,3 +1033,15 @@ lit room is lit.
 Also added to the 240-frame stats line: `D3D11Drv: shadow slices on N surfaces`, the count of surfaces
 that received a shadow map slice. Zero means the shadow lookup is never asked for; a healthy number
 means the shader is consulting the atlas and any missing shadow is in the arithmetic or the bias.
+
+## Actor lighting probe (1.1.29)
+
+Meshes are still ambient-only after 1.1.28's light tree gather, and the actor path has three separate
+ways to get there: no lights found near the mesh, `ScaleGlow` of zero (it multiplies the whole light
+term in both `VertexLight::GetVertexLight` and the shader's actor branch), or the per-pixel actor path
+never being taken. Every 240 meshes drawn, the log now reports:
+
+    Actor lights: N meshes, E with no lights found, G with ScaleGlow 0, last ambient r/g/b glow V lights L
+
+A growing E means the gather is still failing, G means `ScaleGlow` is zeroing the lights, and a blue
+ambient with a healthy light count means the blue is the zone's ambient dominating for another reason.

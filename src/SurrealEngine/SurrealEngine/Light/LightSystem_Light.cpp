@@ -422,6 +422,25 @@ void LightSystem::InitVertexLight(VertexLight& out, UActor* actor, UZoneInfo* zo
 	}
 	out.NumLights = lightIndex;
 
+	// Actor lighting is the one path that has three ways to end up lit by ambient alone, and they
+	// need different fixes: no lights found near the mesh, ScaleGlow zero (it multiplies the whole
+	// light term), or the per-pixel path not taken at all. Say which, once per 240 meshes.
+	static int actorLightCalls = 0;
+	static int actorLightEmpty = 0;
+	static int actorLightScaleGlowZero = 0;
+	actorLightCalls++;
+	if (lightIndex == 0)
+		actorLightEmpty++;
+	if (out.ScaleGlow <= 0.0f)
+		actorLightScaleGlowZero++;
+	if ((actorLightCalls % 240) == 0)
+		LogMessage("Actor lights: " + std::to_string(actorLightCalls) + " meshes, " +
+			std::to_string(actorLightEmpty) + " with no lights found, " +
+			std::to_string(actorLightScaleGlowZero) + " with ScaleGlow 0, last ambient " +
+			std::to_string(out.AmbientColor.r) + "/" + std::to_string(out.AmbientColor.g) + "/" +
+			std::to_string(out.AmbientColor.b) + " glow " + std::to_string(out.ScaleGlow) +
+			" lights " + std::to_string(out.NumLights));
+
 	out.CameraLocation = engine->CameraLocation;
 
 	int fogIndex = 0;
