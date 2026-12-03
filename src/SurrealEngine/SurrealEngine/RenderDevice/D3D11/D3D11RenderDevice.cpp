@@ -3017,6 +3017,7 @@ void D3D11RenderDevice::DrawComplexSurfaceFaces(const ComplexSurfaceInfo& info)
 	mapping.DetailVMult = info.fogmap == nulltex ? info.detailtex->VMult : info.fogmap->VMult;
 
 	vec4 color = info.editorcolor ? *info.editorcolor : vec4(1.0f);
+	color = vec4(color.r * WorldDim, color.g * WorldDim, color.b * WorldDim, color.a);
 
 	// Geometry relief first: when it takes the surface it writes every vertex itself, the
 	// displaced ones included. A refusal - no usable height map, out of budget, too far away -
@@ -3316,9 +3317,9 @@ void D3D11RenderDevice::DrawStencilPolygon(StencilPolygonType type, const vec3* 
 			vertex->TexCoord3.t = 0.0f;
 			vertex->TexCoord4.s = 0.0f;
 			vertex->TexCoord4.t = 0.0f;
-			vertex->Color.r = 1.0f;
-			vertex->Color.g = 1.0f;
-			vertex->Color.b = 1.0f;
+			vertex->Color.r = WorldDim;
+			vertex->Color.g = WorldDim;
+			vertex->Color.b = WorldDim;
 			vertex->Color.a = 1.0f;
 			vertex++;
 		}
@@ -3473,9 +3474,9 @@ void D3D11RenderDevice::DrawGouraudPolygon(TextureInfo& Info, const GouraudVerte
 				vertex->Normal.z = P->Normal.z;
 				// With per-pixel lighting the vertex colour carries no light; otherwise it is
 				// the vertex light exactly as before.
-				vertex->Color.r = actorLighting ? 1.0f : P->Light.x;
-				vertex->Color.g = actorLighting ? 1.0f : P->Light.y;
-				vertex->Color.b = actorLighting ? 1.0f : P->Light.z;
+				vertex->Color.r = (actorLighting ? 1.0f : P->Light.x) * WorldDim;
+				vertex->Color.g = (actorLighting ? 1.0f : P->Light.y) * WorldDim;
+				vertex->Color.b = (actorLighting ? 1.0f : P->Light.z) * WorldDim;
 				vertex->Color.a = 1.0f;
 				vertex++;
 			}

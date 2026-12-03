@@ -207,6 +207,8 @@ public:
 	virtual void EndShadowLight() { }
 	virtual void ClearShadowLights() { }
 	virtual int ShadowLightTotal() const { return 0; }
+	// Scales level geometry while the console overlay is up: the scene dims, the menu does not.
+	float WorldDim = 1.0f;
 	float PackRelief = 0.5f;		// 0..1, scales the parallax depth
 	bool PackTessellation = false;
 	// Tessellation is implemented (hull/domain shaders in Scene.tesc/tese) but the console row is

@@ -1792,3 +1792,15 @@ and the floor stayed clean with it re-enabled, so relief, parallax and pack shad
 
 Worth knowing for anything similar: the game is read from the USB drive (E:\Unreal), so every build
 sees byte-identical game files. That rules out texture data as a cause of anything here.
+
+## A readable menu, and no accidental saves (1.1.76)
+
+The menu draws plain text straight over the scene, so a bright level swallowed it. Level geometry
+is now scaled to 45 percent while the overlay is up: the scene dims, the menu and HUD keep full
+brightness, and the text has something to read against. The dim lives in the world draw paths only
+(complex surfaces and gouraud polygons), so it costs nothing and cannot affect the HUD.
+
+Save, load and quit now ask first. Each opens a confirm page with Cancel selected on arrival, so a
+pad button still held from the previous page lands on the harmless choice. Saving names the slot
+and, when it already holds a map, says it is overwriting it. Loading warns that unsaved progress is
+lost. B on that page is the same answer as Cancel and returns to the page that asked.

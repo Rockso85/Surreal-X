@@ -290,7 +290,7 @@ public:
 	// console therefore draws its own overlay into the game frame and keeps its state here.
 	bool consoleOverlayVisible = false;
 	// Two pages, so the top level list stays short enough to read from a couch.
-	enum class ConsoleOverlayPage { Root, Difficulty, Settings, Save, Load };
+	enum class ConsoleOverlayPage { Root, Difficulty, Settings, Save, Load, Confirm };
 	ConsoleOverlayPage consoleOverlayPage = ConsoleOverlayPage::Root;
 	int consoleOverlayIndex = 0;
 	// First visible row. The list is taller than the canvas once HUD scale shrinks it.
@@ -300,7 +300,12 @@ public:
 	// Settings: the row index is the setting itself (see UpdateConsoleOverlay).
 	std::vector<int> consoleOverlayActions;
 	std::vector<SaveSlot> consoleSaveSlots;
+	// A destructive choice waiting on an answer: 1 save, 2 load, 3 quit.
+	int consoleConfirmKind = 0;
+	int consoleConfirmSlot = -1;
+	std::string consoleConfirmPrompt;
 	void BuildConsoleOverlayPage();
+	void LoadConsoleSaveSlot(int slot);
 	void OpenConsoleOverlay();
 	void UpdateConsoleOverlay(const ConsoleGamepadState& pad);
 	void CloseConsoleOverlay();

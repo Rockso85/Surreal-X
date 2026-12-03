@@ -2706,6 +2706,13 @@ void Engine::BuildConsoleOverlayPage()
 		// there is nothing to switch on until light exists in world space rather than in the frame.
 		addItem("Back", 18);
 	}
+	else if (consoleOverlayPage == ConsoleOverlayPage::Confirm)
+	{
+		// Cancel is listed first and selected on arrival, so a pad button still held from the
+		// previous page lands on the harmless choice.
+		addItem("Cancel", 0);
+		addItem(consoleConfirmPrompt, 1);
+	}
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save)
 	{
 		// Fixed slots, so a save can overwrite an existing one. The map name comes from the
@@ -2753,6 +2760,10 @@ void Engine::OpenConsoleOverlay()
 		LevelInfo->Pauser() = "Player";
 	SetPause(true);
 	ReleaseAllInput();
+	// Dim the level behind the menu: the scene is what the text has to read against, and a bright
+	// one swallows plain text. Only level geometry is scaled, so the menu keeps full brightness.
+	if (window && window->GetRenderDevice())
+		window->GetRenderDevice()->WorldDim = 0.45f;
 	LogMessage("Console menu: overlay opened");
 }
 
@@ -2771,7 +2782,18 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 	if (pad.Back)
 	{
 		// B walks back one page instead of dropping straight into the game.
-		if (consoleOverlayPage == ConsoleOverlayPage::Settings)
+		if (consoleOverlayPage == ConsoleOverlayPage::Confirm)
+		{
+			// Back is the same answer as Cancel: return to the page that asked.
+			consoleOverlayPage = consoleConfirmKind == 1 ? ConsoleOverlayPage::Save
+				: (consoleConfirmKind == 2 ? ConsoleOverlayPage::Load : ConsoleOverlayPage::Root);
+			consoleConfirmKind = 0;
+			consoleConfirmSlot = -1;
+			consoleConfirmPrompt.clear();
+			consoleOverlayIndex = 0;
+			BuildConsoleOverlayPage();
+		}
+		else if (consoleOverlayPage == ConsoleOverlayPage::Settings)
 		{
 			consoleOverlayPage = ConsoleOverlayPage::Root;
 			consoleOverlayIndex = 0;
@@ -2951,6 +2973,41 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 		return;
 	}
 
+	if (consoleOverlayPage == ConsoleOverlayPage::Confirm)
+	{
+		const int kind = consoleConfirmKind;
+		const int slot = consoleConfirmSlot;
+		consoleConfirmKind = 0;
+		consoleConfirmSlot = -1;
+		consoleConfirmPrompt.clear();
+		if (action != 1 || kind == 0)
+		{
+			// Cancel, or a question that lost its subject: back to where it came from.
+			consoleOverlayPage = kind == 1 ? ConsoleOverlayPage::Save
+				: (kind == 2 ? ConsoleOverlayPage::Load : ConsoleOverlayPage::Root);
+			consoleOverlayIndex = 0;
+			BuildConsoleOverlayPage();
+		}
+		else if (kind == 1)
+		{
+			// Stay on the save page so the slot shows the map it just took.
+			consoleOverlayPage = ConsoleOverlayPage::Save;
+			consoleOverlayIndex = slot < 0 ? 0 : slot;
+			SaveGameFromMenu(slot);
+			BuildConsoleOverlayPage();
+		}
+		else if (kind == 2)
+		{
+			LoadConsoleSaveSlot(slot);
+		}
+		else
+		{
+			CloseConsoleOverlay();
+			quit = true;
+		}
+		return;
+	}
+
 	if (consoleOverlayPage == ConsoleOverlayPage::Save)
 	{
 		if (action == -1)
@@ -2959,9 +3016,22 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			consoleOverlayIndex = 0;
 			BuildConsoleOverlayPage();
 		}
-		else if (action >= 0 && SaveGameFromMenu(action))
+		else if (action >= 0)
 		{
-			// Stay on the page so the map name shows up in the slot it just went to.
+			// Writing over a save is worth one question, and the slot may already hold a map.
+			std::string map;
+			for (const SaveSlot& save : consoleSaveSlots)
+			{
+				if (save.Slot == action)
+					map = save.MapName;
+			}
+			consoleConfirmKind = 1;
+			consoleConfirmSlot = action;
+			consoleConfirmPrompt = map.empty()
+				? "Save to slot " + std::to_string(action + 1) + "?"
+				: "Overwrite slot " + std::to_string(action + 1) + " (" + map + ")?";
+			consoleOverlayPage = ConsoleOverlayPage::Confirm;
+			consoleOverlayIndex = 0;
 			BuildConsoleOverlayPage();
 		}
 		return;
@@ -2977,20 +3047,13 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 		}
 		else if (action >= 0)
 		{
-			// Unpause first, exactly as the desktop menu does before it travels.
-			CloseConsoleOverlay();
-			LogMessage("Console menu: loading save slot " + std::to_string(action));
-			try
-			{
-				LoadFromSaveFile(UnrealURL("?load=" + std::to_string(action)));
-				PossessSavedPlayer();
-				LogMessage("Console menu: loaded " + (Level && Level->package ? Level->package->GetPackageName().ToString() : std::string("?")));
-			}
-			catch (const std::exception& e)
-			{
-				// A damaged or incompatible save must not take the whole game down.
-				LogMessage(std::string("Console menu: load failed: ") + e.what());
-			}
+			// Loading throws away whatever is in progress, so it asks first.
+			consoleConfirmKind = 2;
+			consoleConfirmSlot = action;
+			consoleConfirmPrompt = "Load slot " + std::to_string(action + 1) + "? Unsaved progress is lost";
+			consoleOverlayPage = ConsoleOverlayPage::Confirm;
+			consoleOverlayIndex = 0;
+			BuildConsoleOverlayPage();
 		}
 		return;
 	}
@@ -3021,15 +3084,39 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 		BuildConsoleOverlayPage();
 		break;
 	case 5:
-		CloseConsoleOverlay();
-		quit = true;
+		consoleConfirmKind = 3;
+		consoleConfirmSlot = -1;
+		consoleConfirmPrompt = "Quit to the dashboard?";
+		consoleOverlayPage = ConsoleOverlayPage::Confirm;
+		consoleOverlayIndex = 0;
+		BuildConsoleOverlayPage();
 		break;
+	}
+}
+
+void Engine::LoadConsoleSaveSlot(int slot)
+{
+	// Unpause first, exactly as the desktop menu does before it travels.
+	CloseConsoleOverlay();
+	LogMessage("Console menu: loading save slot " + std::to_string(slot));
+	try
+	{
+		LoadFromSaveFile(UnrealURL("?load=" + std::to_string(slot)));
+		PossessSavedPlayer();
+		LogMessage("Console menu: loaded " + (Level && Level->package ? Level->package->GetPackageName().ToString() : std::string("?")));
+	}
+	catch (const std::exception& e)
+	{
+		// A damaged or incompatible save must not take the whole game down.
+		LogMessage(std::string("Console menu: load failed: ") + e.what());
 	}
 }
 
 void Engine::CloseConsoleOverlay()
 {
 	consoleOverlayVisible = false;
+	if (window && window->GetRenderDevice())
+		window->GetRenderDevice()->WorldDim = 1.0f;
 	if (LevelInfo)
 		LevelInfo->Pauser() = consoleMenuPauser;
 	SetPause(consoleMenuWasPaused);
@@ -3069,6 +3156,7 @@ void Engine::DrawConsoleMenuOverlay(RenderSubsystem& render)
 	else if (consoleOverlayPage == ConsoleOverlayPage::Settings) title += " - SETTINGS";
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save) title += " - SAVE GAME";
 	else if (consoleOverlayPage == ConsoleOverlayPage::Load) title += " - LOAD GAME";
+	else if (consoleOverlayPage == ConsoleOverlayPage::Confirm) title += " - PLEASE CONFIRM";
 	text(title, vec4(0.0f, 0.0f, 0.0f, 1.0f), 82.0f, y + 2.0f);
 	text(title, vec4(1.0f), 80.0f, y);
 	y += 40.0f;
@@ -3106,6 +3194,8 @@ void Engine::DrawConsoleMenuOverlay(RenderSubsystem& render)
 		hint = "A toggle   left/right adjust   B back   Start resume";
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save || consoleOverlayPage == ConsoleOverlayPage::Load)
 		hint = "A select   B back   Start resume";
+	else if (consoleOverlayPage == ConsoleOverlayPage::Confirm)
+		hint = "A select   B cancel   Start resume";
 	// Say that the list continues, so a scrolled view is not mistaken for the whole page.
 	if (last - first < count)
 		hint += "   " + std::to_string(first + 1) + "-" + std::to_string(last) + " of " + std::to_string(count);
