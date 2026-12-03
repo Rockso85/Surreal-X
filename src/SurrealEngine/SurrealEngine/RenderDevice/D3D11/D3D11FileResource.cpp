@@ -829,12 +829,14 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 						if (difference > 0.0 && difference < thickness)
 						{
 							float3 hitNormal = normalAt(huv, hp, texel);
-							// Only the part of the hit surface turned towards the ray can bounce light
-							// back along it.
+							// Two cosines: how far the hit surface faces the ray, and how far the
+							// receiving surface faces the ray. Single power falloff, because squaring
+							// it left the term too dim to see once the divisor stopped inflating it.
 							float facing = saturate(dot(hitNormal, -dir));
+							float cosReceive = saturate(dot(n, dir));
 							float atten = saturate(1.0 - t / radius);
 							indirect += min(tex.SampleLevel(samplerTex, huv, 0).rgb, float3(1.0, 1.0, 1.0)) *
-								(facing * atten * atten);
+								(facing * cosReceive * atten);
 							break;
 						}
 
@@ -848,7 +850,10 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				// Fixed divisor. Dividing by the weight that happened to be accumulated is what made
 				// earlier builds sparkle: a pixel with one distant hit was multiplied up to the
 				// brightness of a pixel with twelve good ones.
-				float3 gi = saturate(indirect / (float)rays);
+				// Fixed divisor, then one honest gain. The raw sum is a few percent of a colour value per
+				// ray, which is correct arithmetic and invisible on screen; this puts a well lit corner
+				// at roughly a fifth of full brightness at the Full setting.
+				float3 gi = saturate(indirect / (float)rays * 6.0);
 				output.outColor = float4(gi, 1.0);
 				return output;
 			}

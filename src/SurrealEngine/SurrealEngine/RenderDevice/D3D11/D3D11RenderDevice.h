@@ -427,6 +427,10 @@ private:
 	SceneNode* CurrentFrame = nullptr;
 	float Aspect = 0.0f;
 	int GIFrameCounter = 0;
+	// A silent gather and a dim one look the same on screen, so the first frame after enabling
+	// reads the half resolution buffer back and reports what is actually in it.
+	bool GIDebugPending = true;
+	ComPtr<ID3D11Texture2D> GIDebugStaging;
 	uint8_t SavedAntialiasMode = 2;
 	float RProjZ = 0.0f;
 	float RFX2 = 0.0f;

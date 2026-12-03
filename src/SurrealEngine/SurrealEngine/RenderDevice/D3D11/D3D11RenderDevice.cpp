@@ -1613,6 +1613,7 @@ void D3D11RenderDevice::SetGlobalIlluminationEnabled(bool enabled)
 	}
 	if (enabled && !SceneBuffers.DepthShaderView)
 		PackGI = false;
+	GIDebugPending = enabled;
 	LogMessage(std::string("GI: scene buffers ") + (enabled ? "single sampled for depth" : "back to multisampled") +
 		", depth " + (SceneBuffers.DepthShaderView ? "readable" : "unreadable"));
 }
@@ -1692,6 +1693,57 @@ void D3D11RenderDevice::RunGIPass()
 		Context->Draw(6, 0);
 		ID3D11ShaderResourceView* nullsrvs[2] = { nullptr, nullptr };
 		Context->PSSetShaderResources(0, 2, nullsrvs);
+	}
+
+	// One shot readback of the half resolution result: "the image did not change" has to be
+	// distinguishable from "the term is zero" without guessing.
+	if (GIDebugPending && SceneBuffers.GIBuffer)
+	{
+		GIDebugPending = false;
+		D3D11_TEXTURE2D_DESC desc = {};
+		SceneBuffers.GIBuffer->GetDesc(&desc);
+		if (!GIDebugStaging)
+		{
+			D3D11_TEXTURE2D_DESC staging = desc;
+			staging.BindFlags = 0;
+			staging.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+			staging.Usage = D3D11_USAGE_STAGING;
+			staging.MiscFlags = 0;
+			HRESULT stagingResult = Device->CreateTexture2D(&staging, nullptr, GIDebugStaging.TypedInitPtr());
+			if (FAILED(stagingResult))
+				GIDebugStaging.reset();
+		}
+		if (GIDebugStaging)
+		{
+			Context->CopyResource(GIDebugStaging, SceneBuffers.GIBuffer);
+			D3D11_MAPPED_SUBRESOURCE mapped = {};
+			if (SUCCEEDED(Context->Map(GIDebugStaging, 0, D3D11_MAP_READ, 0, &mapped)))
+			{
+				float peak = 0.0f;
+				double total = 0.0;
+				int counted = 0;
+				for (UINT y = 0; y < desc.Height; y += 4)
+				{
+					const float* row = (const float*)((const char*)mapped.pData + y * mapped.RowPitch);
+					for (UINT x = 0; x < desc.Width; x += 4)
+					{
+						float r = row[x * 4 + 0];
+						float g = row[x * 4 + 1];
+						float b = row[x * 4 + 2];
+						float m = (std::max)(r, (std::max)(g, b));
+						if (m > peak)
+							peak = m;
+						total += m;
+						counted++;
+					}
+				}
+				Context->Unmap(GIDebugStaging, 0);
+				char stats[160];
+				snprintf(stats, sizeof(stats), "GI: buffer peak %.4f mean %.4f over %d samples", peak,
+					counted > 0 ? (float)(total / counted) : 0.0f, counted);
+				LogMessage(stats);
+			}
+		}
 	}
 
 	// Composite: add the indirect term over the scene, the same way bloom adds its glow.

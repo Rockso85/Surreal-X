@@ -1420,3 +1420,20 @@ weighted by how far it faces the ray; the divisor is the ray count, never the ac
 
 Budget is deliberate: twelve rays of six steps is about seventy depth loads per half resolution
 pixel. Temporal accumulation is stage two and is where the remaining roughness goes.
+
+## Correct arithmetic can be invisible, and the buffer can be read (1.1.51)
+
+Removing the amplification left the term mathematically right and visually absent: twelve rays each
+contributing a fraction of a colour, divided by twelve, is a couple of percent. Two cosines now
+weight each hit (the hit surface facing the ray, and the receiving surface facing the ray), the
+falloff is single power rather than squared, and a gain of six brings a lit corner to roughly a fifth
+of full brightness at Full.
+
+The lesson worth keeping is the second half: I had been inferring GPU state from screenshots for
+several builds. The first frame after the setting is enabled now copies the half resolution buffer to
+a staging texture, reads it back, and logs
+
+    GI: buffer peak <max> mean <mean> over <n> samples
+
+Peak near zero means the gather genuinely produces nothing; peak sensible with no visible change means
+the problem is in the composite or the gain. That distinction used to cost a build each time.
