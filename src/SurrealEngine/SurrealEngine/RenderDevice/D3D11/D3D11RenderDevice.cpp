@@ -1757,7 +1757,7 @@ void D3D11RenderDevice::RunGIPass()
 	pushconstants.ProjectionPrev = GIPrevProjection;
 	// Most of the previous frame's value is kept while the surface stays visible, which is what
 	// removes the sense of the light being attached to the view.
-	pushconstants.HistoryParams = vec4(GIPrevValid ? 1.0f : 0.0f, 0.85f, 0.0f, 0.0f);
+	pushconstants.HistoryParams = vec4(GIPrevValid ? 1.0f : 0.0f, 0.9f, 0.0f, 0.0f);
 	GIFrameCounter++;
 
 	D3D11_VIEWPORT viewport = {};

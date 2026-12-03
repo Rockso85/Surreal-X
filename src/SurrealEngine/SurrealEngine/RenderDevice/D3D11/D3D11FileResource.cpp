@@ -836,7 +836,15 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 						// stepped straight through and the hit depends on where the camera put it.
 						float thickness = max(t - previous, 6.0);
 
-						if (difference > 0.0 && difference < thickness)
+						// Depth alone is not a hit test. A ray can pass far to the side of a surface
+						// while differing by only a few units in z, and accepting that painted the
+						// colour of the floor onto the underside of objects above it. The sampled
+						// point also has to be near the ray itself.
+						float3 toHit = hp - p;
+						float along = dot(toHit, dir);
+						float lateral = length(toHit - dir * along);
+
+						if (difference > 0.0 && difference < thickness && lateral < thickness * 2.0)
 						{
 							float3 hitNormal = normalAt(huv, hp, texel);
 							// Two cosines: how far the hit surface faces the ray, and how far the

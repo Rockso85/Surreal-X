@@ -1489,3 +1489,19 @@ history, so nothing sensible came out.
 
 Rule to keep: the shader's texture declaration order *is* the binding order. Colour, depth, history -
 in that order, in both places.
+
+## A hit test needs a lateral test (1.1.55)
+
+Floor texture was appearing on the underside of objects above it, which reads as a reflection. It was
+not a reflection, it was a broken intersection test: the only thing a hit was checked against was the
+depth difference. A ray can travel well to the side of a surface and still differ by a few units in
+z, so that surface counted as hit and its colour was painted onto the receiving pixel.
+
+The test now also measures the distance from the sampled point to the ray itself, perpendicular to
+its direction, and rejects anything further than twice the thickness. History weight went from 0.85
+to 0.9 as well, since the march can only ever see what is on screen and a heavier history is the
+honest way to keep the term still.
+
+What remains is not a bug: any screen-space gather changes when the view does, because surfaces
+leaving the frustum remove their light from the gather. Temporal reprojection damps that; it does not
+remove it. Removing it needs light stored in world space, not in the frame.
