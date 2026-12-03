@@ -1145,3 +1145,14 @@ a face and occlude from the wrong side of the cube.
 
 The stats line now reports `... actor triangles for the next light`, so a run says whether meshes are
 being collected at all: a number near zero means the mesh path is not feeding the collector.
+
+## Black screen (1.1.36)
+
+1.1.35 rendered into nothing. `RenderShadowFaces` binds its own depth-stencil view and never rebinds
+the scene's render targets or viewport afterwards. That was survivable while it only ran once at level
+load; 1.1.35 refreshes a light every frame, so every draw after the shadow pass went to no render target
+and the backbuffer stayed as cleared. The log proved the app was alive the whole time - draw counters kept
+climbing (98k surfaces, 469 actor triangles) while the screen was black, which is the signature of a lost
+render target rather than a crash.
+
+The pass now saves and restores both the OM targets and the rasteriser viewport around itself.

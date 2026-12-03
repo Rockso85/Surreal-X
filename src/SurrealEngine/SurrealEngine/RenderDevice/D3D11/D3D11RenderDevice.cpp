@@ -3678,6 +3678,17 @@ void D3D11RenderDevice::RenderShadowFaces(int index, const vec3& location, float
 	std::memcpy(mapped.pData, ShadowCasterPoints.data(), vertexCount * sizeof(vec3));
 	Context->Unmap(ShadowVertexBuffer, 0);
 
+	// The depth pass renders into the atlas, so it has to hand the scene's render targets and
+	// viewport back afterwards. It used to run once at load; now a light is refreshed every frame,
+	// and without this every draw after the pass went to no render target at all: the app kept
+	// rendering (the draw counters never stopped) and the screen stayed black.
+	ID3D11RenderTargetView* savedTargets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+	ID3D11DepthStencilView* savedDepth = nullptr;
+	Context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedTargets, &savedDepth);
+	D3D11_VIEWPORT savedViewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE] = {};
+	UINT savedViewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+	Context->RSGetViewports(&savedViewportCount, savedViewports);
+
 	D3D11_VIEWPORT viewport = { 0.0f, 0.0f, (float)ShadowFaceSize, (float)ShadowFaceSize, 0.0f, 1.0f };
 	Context->RSSetViewports(1, &viewport);
 	Context->IASetInputLayout(ShadowInputLayout);
@@ -3709,6 +3720,17 @@ void D3D11RenderDevice::RenderShadowFaces(int index, const vec3& location, float
 
 		Context->Draw((UINT)vertexCount, 0);
 	}
+
+	Context->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedTargets, savedDepth);
+	if (savedViewportCount > 0)
+		Context->RSSetViewports(savedViewportCount, savedViewports);
+	for (int i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++)
+	{
+		if (savedTargets[i])
+			savedTargets[i]->Release();
+	}
+	if (savedDepth)
+		savedDepth->Release();
 
 	// Diagnostic: report what actually landed in the atlas. A face of all 1.0 means the depth pass
 	// drew nothing, which is a very different problem from a lookup that reads the wrong tile.
