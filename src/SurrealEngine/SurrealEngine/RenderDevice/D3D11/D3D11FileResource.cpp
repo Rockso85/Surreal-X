@@ -332,6 +332,8 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			SamplerComparisonState PackShadowSampler : register(s6);
 
 			static const float2 ShadowOffsets[4] = { float2(-0.5, -0.5), float2(0.5, -0.5), float2(-0.5, 0.5), float2(0.5, 0.5) };
+			// Must match ShadowFaceSize in D3D11RenderDevice.h.
+			#define SHADOW_FACE_SIZE 192.0
 
 			float4 darkClamp(float4 c)
 			{
@@ -596,7 +598,12 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 							float reference = saturate((axis - 1.0) / max(farZ - 1.0, 0.001));
 							float2 uv = float2(0.5 + 0.5 * dot(toShadow, faceRight) / axis, 0.5 - 0.5 * dot(toShadow, faceUp) / axis);
 							float slice = PackShadow[i].x + (float)face;
-							float bias = 0.0020;
+							// One texel spans 2 * axis / SHADOW_FACE_SIZE world units on a 90 degree face,
+							// so the depth a texel stores can differ from the fragment's own by that much.
+							// A constant bias smaller than that self-shadows and crawls as the camera moves
+							// (the flicker); scale it with the footprint instead.
+							float texelWorld = axis * (2.0 / SHADOW_FACE_SIZE);
+							float bias = (texelWorld * 1.5 + 2.0) / max(farZ - 1.0, 1.0);
 
 							float total = 0.0;
 							for (int tap = 0; tap < 4; tap++)

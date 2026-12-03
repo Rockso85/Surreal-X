@@ -393,11 +393,24 @@ void LightSystem::InitVertexLight(VertexLight& out, UActor* actor, UZoneInfo* zo
 	vec3 sphereCenter(boundingSphere.x, boundingSphere.y, boundingSphere.z);
 	float sphereRadius = boundingSphere.w > 0.0f ? boundingSphere.w : 16.0f;
 
-	int lightIndex = 0;
+	// Strongest lights first, the way surfaces pick theirs. Taking the light tree's order as it
+	// comes put whatever the tree returned into the eight slots - often distant lamps whose colour
+	// had nothing to do with the room - and special lights (blue in most maps) were lighting meshes
+	// that are not special lit at all, which is what tinted interactive objects blue.
+	struct Candidate
+	{
+		UActor* Light;
+		float Weight;
+	};
+	Candidate candidates[64];
+	int candidateCount = 0;
+
 	LightTree.CollectLights(sphereCenter, sphereRadius);
 	for (UActor* light : LightTree.CollectedLights)
 	{
 		if (!light || light->LightType() == LT_None || light->bCorona() || light->LightBrightness() == 0)
+			continue;
+		if (light->bSpecialLit() != actor->bSpecialLit())
 			continue;
 
 		float lightRadius = light->WorldLightRadius();
@@ -409,16 +422,35 @@ void LightSystem::InitVertexLight(VertexLight& out, UActor* actor, UZoneInfo* zo
 		float distance = length(L) - sphereRadius;
 		if (distance < 0.0f)
 			distance = 0.0f;
-		if (distance * distance >= lightRadius * lightRadius)
+		float distsqr = (distance * distance) / (lightRadius * lightRadius);
+		if (distsqr >= 1.0f)
 			continue;
 
+		vec3 color = LightmapBuilder::GetLightColor(light);
+		float weight = (color.r + color.g + color.b) * VertexLight::LightDistanceFalloff(distsqr);
+		if (weight <= 0.0f || candidateCount >= 64)
+			continue;
+
+		candidates[candidateCount].Light = light;
+		candidates[candidateCount].Weight = weight;
+		candidateCount++;
+	}
+
+	std::sort(candidates, candidates + candidateCount, [](const Candidate& a, const Candidate& b)
+	{
+		return a.Weight > b.Weight;
+	});
+
+	int lightIndex = 0;
+	for (int i = 0; i < candidateCount && lightIndex < VertexLight::MaxLights; i++)
+	{
+		UActor* light = candidates[i].Light;
+		float lightRadius = light->WorldLightRadius();
 		out.Lights[lightIndex].Location = light->Location();
 		out.Lights[lightIndex].Color = LightmapBuilder::GetLightColor(light);
 		float invRadius = 1.0f / lightRadius;
 		out.Lights[lightIndex].InvRadiusSquared = invRadius * invRadius;
 		lightIndex++;
-		if (lightIndex == VertexLight::MaxLights)
-			break;
 	}
 	out.NumLights = lightIndex;
 

@@ -446,7 +446,7 @@ private:
 	};
 
 	static const int MaxShadowLights = 32;
-	static const int ShadowFaceSize = 128;
+	static const int ShadowFaceSize = 192;	// SHADOW_FACE_SIZE in Scene.frag must match
 
 	vec3 ShadowLightLocations[MaxShadowLights] = {};
 	float ShadowLightRadii[MaxShadowLights] = {};

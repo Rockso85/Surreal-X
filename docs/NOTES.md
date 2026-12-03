@@ -1045,3 +1045,20 @@ never being taken. Every 240 meshes drawn, the log now reports:
 
 A growing E means the gather is still failing, G means `ScaleGlow` is zeroing the lights, and a blue
 ambient with a healthy light count means the blue is the zone's ambient dominating for another reason.
+
+## Actor light choice and shadow bias (1.1.30)
+
+The 1.1.29 probe answered it: `Actor lights: 27840 meshes, 0 with no lights found, 100 with ScaleGlow 0,
+last ambient 0/0/0 glow 1.5 lights 8`. Meshes were getting eight lights and no ambient, so the blue was
+not "no lighting" - it was *which* lights. The gather took the light tree's order as it came, and it did
+not filter `bSpecialLit`, so special lights (blue in most maps) were lighting ordinary meshes while the
+level around them was lit by different lamps. The gather now filters on `light->bSpecialLit() ==
+actor->bSpecialLit()` and keeps the eight strongest by colour times falloff, the same ranking surfaces
+use.
+
+Shadow flicker: with 128x128 faces over a 1600 unit radius, one texel spans about 25 world units near the
+edge of a light's reach, so the depth stored in a texel can differ from a fragment's own by far more than
+the flat 0.002 bias. Everything self-shadowed by a margin that changed as the camera moved, which crawls
+and flickers. Faces are now 192x192 and the bias is scaled with the texel's world footprint,
+`(axis * 2 / 192 * 1.5 + 2.0) / (far - 1)`, so it tracks the resolution instead of fighting it.
+`SHADOW_FACE_SIZE` in `Scene.frag` must stay equal to `ShadowFaceSize` in `D3D11RenderDevice.h`.
