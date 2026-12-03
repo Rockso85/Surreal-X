@@ -927,3 +927,15 @@ world-space positions: `PackShadowWorld[i]` carries each light's world position 
 fragment shader uses `input.objPos`, which is the vertex position before the view transform (world
 space for level geometry). The face basis, the linear depth reference and the atlas slicing are
 unchanged.
+
+## Shader verification (1.1.22)
+
+1.1.21 crashed before the menu because `Scene.frag` referenced `input.objPos` while its pixel input
+struct never declared `PixelObjPos`: the vertex stage wrote it, the pixel stage could not read it. The
+D3D11 device failed to create the pixel shader and the engine aborted with "Could not init
+D3D11RenderDevice". The struct now declares it.
+
+`uwp/check-shaders.py` compiles every embedded shader offline with `fxc` (Scene.vert, Scene.frag plain
+plus ALPHATEST and DEPTHCLEAR, Shadow.vert) so a shader error is caught on this machine instead of on
+the console: embedded HLSL only compiles when the app starts, which is why the build was clean and the
+app still could not boot.

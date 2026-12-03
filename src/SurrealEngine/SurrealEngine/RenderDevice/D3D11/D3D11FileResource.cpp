@@ -290,6 +290,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float4 color : PixelColor;
 				float3 viewPos : PixelViewPos;
 				float3 viewNormal : PixelViewNormal;
+				float3 objPos : PixelObjPos;
 				uint hitIndex : PixelHitIndex;
 			};
 
