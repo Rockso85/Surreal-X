@@ -747,7 +747,7 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 
 	texDesc = {};
 	texDesc.Usage = D3D11_USAGE_DEFAULT;
-	texDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+	texDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
 	texDesc.Width = SceneBuffers.Width;
 	texDesc.Height = SceneBuffers.Height;
 	texDesc.MipLevels = 1;
@@ -796,15 +796,22 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 	ThrowIfFailed(result, "CreateDepthStencilView(DepthBuffer) failed");
 	SetDebugName(SceneBuffers.DepthBufferView, "SceneBuffers.DepthBufferView");
 
-	// The depth buffer can be read as a shader resource as long as it is not multisampled, and the
-	// global illumination pass reconstructs its view positions from exactly this.
+	// The depth buffer is readable for the global illumination pass' screen-space rays. The scene
+	// renders multisampled, and a multisampled depth texture is read as a Texture2DMS view rather
+	// than resolved - there is no depth resolve in D3D11.
 	SceneBuffers.DepthShaderView.reset();
-	if (SceneBuffers.Multisample <= 1)
 	{
 		D3D11_SHADER_RESOURCE_VIEW_DESC depthSrvDesc = {};
 		depthSrvDesc.Format = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
-		depthSrvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-		depthSrvDesc.Texture2D.MipLevels = 1;
+		if (SceneBuffers.Multisample > 1)
+		{
+			depthSrvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
+		}
+		else
+		{
+			depthSrvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+			depthSrvDesc.Texture2D.MipLevels = 1;
+		}
 		result = Device->CreateShaderResourceView(SceneBuffers.DepthBuffer, &depthSrvDesc, SceneBuffers.DepthShaderView.TypedInitPtr());
 		if (SUCCEEDED(result))
 			SetDebugName(SceneBuffers.DepthShaderView, "SceneBuffers.DepthShaderView");
@@ -1553,6 +1560,7 @@ void D3D11RenderDevice::ComputeBlurSamples(int sampleCount, float blurAmount, fl
 void D3D11RenderDevice::CreateGIPass()
 {
 	CreatePixelShader(GIPass.GIMarch, "GIPass.GIMarch", "shaders/GI.frag");
+	CreatePixelShader(GIPass.GIMarchMS, "GIPass.GIMarchMS", "shaders/GI.frag", { "GI_MSAA" });
 	CreatePixelShader(GIPass.GIComposite, "GIPass.GIComposite", "shaders/GIComposite.frag");
 
 	D3D11_BUFFER_DESC bufDesc = {};
@@ -1566,9 +1574,22 @@ void D3D11RenderDevice::CreateGIPass()
 
 void D3D11RenderDevice::RunGIPass()
 {
-	if (!SceneBuffers.GIBuffer || !SceneBuffers.DepthShaderView || !CurrentFrame)
+	if (!SceneBuffers.GIBuffer || !SceneBuffers.DepthShaderView)
+	{
+		if (!GILogged)
+		{
+			GILogged = true;
+			LogMessage(std::string("GI: skipped, buffers ") + (SceneBuffers.GIBuffer ? "ready" : "missing") +
+				", depth " + (SceneBuffers.DepthShaderView ? "ready" : "unreadable"));
+		}
 		return;
+	}
 	if (!GIPass.GIMarch || !GIPass.GIComposite || !GIPass.GIConstantBuffer)
+		return;
+
+	const bool multisampledDepth = SceneBuffers.Multisample > 1;
+	ID3D11PixelShader* marchShader = multisampledDepth ? GIPass.GIMarchMS : GIPass.GIMarch;
+	if (!marchShader)
 		return;
 
 	if (!GILogged)
@@ -1611,7 +1632,7 @@ void D3D11RenderDevice::RunGIPass()
 		ID3D11ShaderResourceView* srvs[2] = { SceneBuffers.PPImageShaderView[0].get(), SceneBuffers.DepthShaderView.get() };
 		Context->OMSetRenderTargets(1, rtvs, nullptr);
 		Context->RSSetViewports(1, &viewport);
-		Context->PSSetShader(GIPass.GIMarch, nullptr, 0);
+		Context->PSSetShader(marchShader, nullptr, 0);
 		Context->PSSetShaderResources(0, 2, srvs);
 		Context->Draw(6, 0);
 		ID3D11ShaderResourceView* nullsrvs[2] = { nullptr, nullptr };

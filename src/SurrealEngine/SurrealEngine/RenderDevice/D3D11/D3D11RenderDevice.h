@@ -291,6 +291,7 @@ public:
 	struct D3D11GIPass
 	{
 		ComPtr<ID3D11PixelShader> GIMarch;
+		ComPtr<ID3D11PixelShader> GIMarchMS;
 		ComPtr<ID3D11PixelShader> GIComposite;
 		ComPtr<ID3D11Buffer> GIConstantBuffer;
 	} GIPass;

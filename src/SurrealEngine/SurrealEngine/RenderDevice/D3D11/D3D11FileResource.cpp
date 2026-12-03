@@ -707,7 +707,24 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			};
 
 			Texture2D tex;
-			Texture2D texDepth;
+
+			// The scene renders multisampled, so depth arrives as a Texture2DMS view that has to be
+			// fetched by pixel coordinate and sample index. There is no depth resolve in D3D11.
+			#if defined(GI_MSAA)
+			Texture2DMS<float> texDepth;
+			#else
+			Texture2D<float> texDepth;
+			#endif
+
+			float sampleDepth(float2 uv)
+			{
+				int2 p = clamp(int2(uv * Screen.zw), int2(0, 0), int2(Screen.zw) - 1);
+			#if defined(GI_MSAA)
+				return texDepth.Load(p, 0);
+			#else
+				return texDepth.Load(int3(p, 0));
+			#endif
+			}
 
 			// The projection is a left handed frustum with z in 0..1, so view depth is recovered
 			// straight from the stored value; no inverse matrix is needed and none exists here.
@@ -727,7 +744,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			{
 				Output output;
 				float2 uv = input.texCoord;
-				float depth = texDepth.SampleLevel(samplerTex, uv, 0).r;
+				float depth = sampleDepth(uv);
 
 				// Nothing was drawn here: no surface to bounce off.
 				if (depth >= 0.9999 || depth <= 0.0)
@@ -775,7 +792,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 						if (huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0)
 							break;
 
-						float hd = texDepth.SampleLevel(samplerTex, huv, 0).r;
+						float hd = sampleDepth(huv);
 						if (hd >= 0.9999)
 							continue;
 

@@ -1256,3 +1256,21 @@ identity, and only one of those may be used to decide what a button does.
 
 Global illumination strength was also raised for the first switch-on (Low 0.5, Full 1.0) because the
 first build's 0.35 was too faint to judge in a dim corridor.
+
+## Multisampled depth is readable, and the GI pass needed it (1.1.43)
+
+Global illumination did nothing for two builds. The scene buffer is created with the default
+`AntialiasMode = 2`, so it is 4x multisampled, and the first version only created the depth shader
+resource view when the buffer was single sampled. Every frame the pass took its early-out and the
+feature was a silent no-op: the menu logged the change, nothing else did.
+
+Multisampled depth *is* readable in D3D11 (unlike D3D10). The depth texture now carries
+`D3D11_BIND_SHADER_RESOURCE`, the view is `D3D11_SRV_DIMENSION_TEXTURE2DMS` with format
+`R32_FLOAT_X8X24_TYPELESS`, and the shader reads it as `Texture2DMS<float>` with `Load(pixel, 0)`
+under the `GI_MSAA` define. There is no depth resolve, so sample 0 is the one read.
+
+Both variants (`GI.frag` and `GI.frag GI_MSAA`) are compiled in `CreateGIPass` and the pass picks by
+`SceneBuffers.Multisample`. `uwp/check-shaders.py` compiles both.
+
+The pass also logs one line the first time it either runs or skips, so silence now means the pass was
+never called, not that it quietly declined.
