@@ -756,6 +756,20 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				return dot(n, -pos) < 0.0 ? -n : n;
 			}
 
+			// Scene colour carries texture detail, and copying that detail onto the receiving surface
+			// is what reads as a reflection rather than as bounced light. Four offset taps per hit,
+			// spread further the further the hit is, reduce it to the colour of the surface instead.
+			float3 sampleRadiance(float2 uv, float spreadTexels)
+			{
+				float2 o = spreadTexels / Screen.zw;
+				float3 c = tex.SampleLevel(samplerTex, uv, 0).rgb * 2.0;
+				c += tex.SampleLevel(samplerTex, uv + float2(o.x, 0.0), 0).rgb;
+				c += tex.SampleLevel(samplerTex, uv - float2(o.x, 0.0), 0).rgb;
+				c += tex.SampleLevel(samplerTex, uv + float2(0.0, o.y), 0).rgb;
+				c += tex.SampleLevel(samplerTex, uv - float2(0.0, o.y), 0).rgb;
+				return min(c / 6.0, float3(1.0, 1.0, 1.0));
+			}
+
 			Output main(Input input)
 			{
 				Output output;
@@ -853,8 +867,8 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 							float facing = saturate(dot(hitNormal, -dir));
 							float cosReceive = saturate(dot(n, dir));
 							float atten = saturate(1.0 - t / radius);
-							indirect += min(tex.SampleLevel(samplerTex, huv, 0).rgb, float3(1.0, 1.0, 1.0)) *
-								(facing * cosReceive * atten);
+							float spread = 2.0 + 24.0 * (t / radius);
+							indirect += sampleRadiance(huv, spread) * (facing * cosReceive * atten);
 							hits += 1.0;
 							break;
 						}
@@ -904,6 +918,132 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				}
 
 				output.outColor = float4(gi, pos.z);
+				return output;
+			}
+		)";
+	}
+	else if (filename == "shaders/GIDenoise.frag")
+	{
+		return R"(
+			struct Input
+			{
+				float4 fragCoord : SV_Position;
+				float2 texCoord : PixelTexCoord;
+			};
+
+			struct Output
+			{
+				float4 outColor : SV_Target;
+			};
+
+			cbuffer GIPushConstants
+			{
+				float4x4 ViewToClip;
+				float4 ProjParams;	// x = near, y = far, z = tan(fov/2), w = aspect
+				float4 GIParams;	// x = strength, y = radius, z = steps, w = frame
+				float4 Screen;		// xy = gi size, zw = scene size
+				float4x4 CameraToWorld;
+				float4x4 WorldToViewPrev;
+				float4x4 ProjectionPrev;
+				float4 HistoryParams;
+			}
+
+			SamplerState samplerTex
+			{
+				Filter = MIN_MAG_MIP_LINEAR;
+				AddressU = Clamp;
+				AddressV = Clamp;
+			};
+
+			// t0 = gather, t1 = depth. Declaration order is binding order.
+			Texture2D tex;
+			Texture2D<float> texDepth;
+
+			float sampleDepth(float2 uv)
+			{
+				int2 p = clamp(int2(uv * Screen.zw), int2(0, 0), int2(Screen.zw) - 1);
+				return texDepth.Load(int3(p, 0));
+			}
+
+			float3 viewPos(float2 uv, float d)
+			{
+				float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+				float z = ProjParams.x / max(1.0 - d * ((ProjParams.y - ProjParams.x) / ProjParams.y), 1e-6);
+				return float3(ndc.x * z * ProjParams.z, ndc.y * z * ProjParams.z * ProjParams.w, z);
+			}
+
+			float3 normalAt(float2 uv, float3 pos, float2 texel)
+			{
+				float3 posR = viewPos(uv + float2(texel.x, 0.0), sampleDepth(uv + float2(texel.x, 0.0)));
+				float3 posU = viewPos(uv + float2(0.0, texel.y), sampleDepth(uv + float2(0.0, texel.y)));
+				float3 n = cross(posR - pos, posU - pos);
+				float len = length(n);
+				if (len < 1e-8)
+					return float3(0.0, 0.0, -1.0);
+				n /= len;
+				return dot(n, -pos) < 0.0 ? -n : n;
+			}
+
+			// One axis per pass. A handful of rays can only ever produce a coarse term, and a spread
+			// that respects surface boundaries is what turns it into a smooth one. Blurring without
+			// that test is what smears light across silhouettes.
+			Output main(Input input)
+			{
+				Output output;
+				float2 uv = input.texCoord;
+				float d0 = sampleDepth(uv);
+
+				if (d0 >= 0.9999 || d0 <= 0.0)
+				{
+					output.outColor = float4(0.0, 0.0, 0.0, 0.0);
+					return output;
+				}
+
+				float3 p0 = viewPos(uv, d0);
+				float2 sceneTexel = 1.0 / Screen.zw;
+				float3 n0 = normalAt(uv, p0, sceneTexel);
+
+				#if defined(DENOISE_HORIZONTAL)
+					float2 axis = float2(1.0 / Screen.x, 0.0);
+				#else
+					float2 axis = float2(0.0, 1.0 / Screen.y);
+				#endif
+
+				float3 acc = tex.SampleLevel(samplerTex, uv, 0).rgb;
+				float weightSum = 1.0;
+
+				[unroll]
+				for (int i = -3; i <= 3; i++)
+				{
+					if (i == 0)
+						continue;
+
+					float2 suv = uv + axis * (float)i * 1.5;
+					if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0)
+						continue;
+
+					float sd = sampleDepth(suv);
+					if (sd >= 0.9999)
+						continue;
+
+					float3 sp = viewPos(suv, sd);
+					float3 sn = normalAt(suv, sp, sceneTexel);
+
+					// Same surface only: close in depth, and facing roughly the same way.
+					float depthAgree = saturate(1.0 - abs(sp.z - p0.z) / max(p0.z * 0.04, 1.0));
+					float normalAgree = saturate(dot(sn, n0));
+					float w = depthAgree * depthAgree * normalAgree * normalAgree * normalAgree * normalAgree;
+					w /= 1.0 + abs((float)i) * 0.5;
+
+					if (w <= 0.0)
+						continue;
+
+					acc += tex.SampleLevel(samplerTex, suv, 0).rgb * w;
+					weightSum += w;
+				}
+
+				// Alpha carries the view depth for the history test next frame.
+				output.outColor = float4(acc / weightSum, p0.z);
 				return output;
 			}
 		)";

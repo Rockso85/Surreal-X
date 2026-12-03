@@ -300,6 +300,8 @@ public:
 		ComPtr<ID3D11PixelShader> GIMarch;
 		ComPtr<ID3D11PixelShader> GIMarchMS;
 		ComPtr<ID3D11PixelShader> GIComposite;
+		ComPtr<ID3D11PixelShader> GIDenoiseH;
+		ComPtr<ID3D11PixelShader> GIDenoiseV;
 		ComPtr<ID3D11Buffer> GIConstantBuffer;
 	} GIPass;
 

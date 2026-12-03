@@ -1652,6 +1652,8 @@ void D3D11RenderDevice::CreateGIPass()
 	CreatePixelShader(GIPass.GIMarch, "GIPass.GIMarch", "shaders/GI.frag");
 	CreatePixelShader(GIPass.GIMarchMS, "GIPass.GIMarchMS", "shaders/GI.frag", { "GI_MSAA" });
 	CreatePixelShader(GIPass.GIComposite, "GIPass.GIComposite", "shaders/GIComposite.frag");
+	CreatePixelShader(GIPass.GIDenoiseH, "GIPass.GIDenoiseH", "shaders/GIDenoise.frag", { "DENOISE_HORIZONTAL" });
+	CreatePixelShader(GIPass.GIDenoiseV, "GIPass.GIDenoiseV", "shaders/GIDenoise.frag", { "DENOISE_VERTICAL" });
 
 	D3D11_BUFFER_DESC bufDesc = {};
 	bufDesc.Usage = D3D11_USAGE_DEFAULT;
@@ -1794,6 +1796,31 @@ void D3D11RenderDevice::RunGIPass()
 		Context->Draw(6, 0);
 		ID3D11ShaderResourceView* nullsrvs[3] = { nullptr, nullptr, nullptr };
 		Context->PSSetShaderResources(0, 3, nullsrvs);
+	}
+
+	// Two separable passes over the gather. The march can only afford a handful of rays per pixel,
+	// and a spread that respects surface boundaries is what turns a coarse term into a smooth one.
+	// The first pass writes into the buffer that was read as history a moment ago, the second back
+	// into the current result, so no extra target is needed.
+	if (GIPass.GIDenoiseH && GIPass.GIDenoiseV)
+	{
+		viewport.Width = (float)SceneBuffers.GIBufferSizeX;
+		viewport.Height = (float)SceneBuffers.GIBufferSizeY;
+		Context->RSSetViewports(1, &viewport);
+		Context->OMSetBlendState(PresentPass.BlendState, nullptr, 0xffffffff);
+		for (int pass = 0; pass < 2; pass++)
+		{
+			const int source = pass == 0 ? currentIndex : historyIndex;
+			const int target = pass == 0 ? historyIndex : currentIndex;
+			ID3D11RenderTargetView* rtvs[1] = { SceneBuffers.GIBufferView[target].get() };
+			ID3D11ShaderResourceView* srvs[2] = { SceneBuffers.GIBufferShaderView[source].get(), SceneBuffers.DepthShaderView.get() };
+			Context->OMSetRenderTargets(1, rtvs, nullptr);
+			Context->PSSetShader(pass == 0 ? GIPass.GIDenoiseH : GIPass.GIDenoiseV, nullptr, 0);
+			Context->PSSetShaderResources(0, 2, srvs);
+			Context->Draw(6, 0);
+			ID3D11ShaderResourceView* nullsrvs[2] = { nullptr, nullptr };
+			Context->PSSetShaderResources(0, 2, nullsrvs);
+		}
 	}
 
 	// One shot readback of the half resolution result: "the image did not change" has to be

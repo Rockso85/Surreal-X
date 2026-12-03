@@ -1505,3 +1505,31 @@ honest way to keep the term still.
 What remains is not a bug: any screen-space gather changes when the view does, because surfaces
 leaving the frustum remove their light from the gather. Temporal reprojection damps that; it does not
 remove it. Removing it needs light stored in world space, not in the frame.
+
+## Why TurboGI cannot be dropped in, and what we did instead (1.1.56)
+
+Zenteon's TurboGI (`ZenteonFX`) is licensed under the AGNYA licence, whose section 4 reads: using
+parts of the project's source code as part of another, original project requires explicit permission
+from the author. Copying or translating it into this engine would need permission we do not have, so
+none of it is in this codebase.
+
+It also would not drop in even with permission: it is written against ReShade, and depends on
+
+- motion vectors for its temporal filter (we have none: reprojection here is camera only)
+- a mip chain of linearised depth and of radiance, so far rays sample blurred levels
+- spherical harmonics accumulation plus a separate colour buffer
+- three denoise passes plus a separate "unfiltered" history copy
+
+What we took from it is the technique, which is not copyrightable, reimplemented here:
+
+- **Blurred radiance.** A bounce is a colour, not a picture of the surface it came from. Hits now
+  average five taps whose spread grows with distance, so floor texture no longer transfers onto the
+  underside of objects above it.
+- **Multi-pass, boundary-aware denoise.** Two separable passes at half resolution, seven taps each,
+  weighted by depth agreement and normal agreement, so the spread cannot cross a silhouette. The
+  first pass writes into the buffer that was read as history; the second writes back into the
+  current result. No extra targets.
+
+The honest difference: TurboGI's quality comes largely from its temporal filter and its mip-based
+radiance, which need motion vectors and mip chains we do not have. Our filter is spatial plus the
+camera reprojection from 1.53.
