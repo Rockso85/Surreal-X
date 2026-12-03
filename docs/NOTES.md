@@ -1350,3 +1350,25 @@ edges carried soft halos. Three causes, all structural rather than tuning:
 
 The composite reads depth as a plain `Texture2D`, so the multisampled `Texture2DMS` gather is no
 longer reachable: if the scene buffers are multisampled the pass reports that and does nothing.
+
+## The aspect ratio went on the wrong axis (1.1.48)
+
+The gather looked like a scrambled television signal painted onto the walls, and it followed the
+camera. That is not noise, it is a projection error, and it was mine:
+
+    frustum(-RProjZ, RProjZ, -Aspect * RProjZ, Aspect * RProjZ, ...)
+
+`Aspect` is `FY / FX`, which is 0.5625 on a 16 by 9 target: the *vertical* half extent is the small
+one. The view position reconstruction multiplied it into x instead of y, skewing every reconstructed
+position by the screen ratio in both axes. The rays therefore marched through the wrong part of the
+world, and the coordinates they projected to sampled arbitrary screen content, which is why the
+pattern looked like tuning static and why it moved with the camera.
+
+Correct form, and the one now in the shader:
+
+    x = ndc.x * z * RProjZ
+    y = ndc.y * z * RProjZ * Aspect
+
+Worth remembering: every earlier attempt at this pass was tuned against a wrong position. Radius,
+thickness, noise and blur were all being judged on garbage geometry, so those numbers may need
+revisiting now that the reconstruction is right.

@@ -732,7 +732,11 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			{
 				float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
 				float z = ProjParams.x / max(1.0 - d * ((ProjParams.y - ProjParams.x) / ProjParams.y), 1e-6);
-				return float3(ndc.x * z * ProjParams.z * ProjParams.w, ndc.y * z * ProjParams.z, z);
+				// The frustum is x = +-tan(fov/2), y = +-tan(fov/2) * aspect, and aspect here is FY/FX,
+				// so it belongs on y. It used to sit on x, which skews every reconstructed position by
+				// the screen ratio: rays march through the wrong part of the scene and the gather
+				// samples whatever happens to project there.
+				return float3(ndc.x * z * ProjParams.z, ndc.y * z * ProjParams.z * ProjParams.w, z);
 			}
 
 			// Interleaved gradient noise: cheap, stable, and it does not shimmer because it does
