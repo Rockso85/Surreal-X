@@ -2281,6 +2281,7 @@ void D3D11RenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenClea
 D3D11PresentPushConstants D3D11RenderDevice::GetD3D11PresentPushConstants()
 {
 	D3D11PresentPushConstants pushconstants;
+	pushconstants.PostParams = vec4(PostProcess ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
 	pushconstants.HdrScale = 0.8f + HdrScale * (3.0f / 255.0f);
 	if (IsOrtho)
 	{

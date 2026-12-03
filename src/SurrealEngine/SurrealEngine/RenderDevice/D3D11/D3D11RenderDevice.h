@@ -72,6 +72,7 @@ struct D3D11PresentPushConstants
 	float Brightness;
 	float HdrScale;
 	vec4 GammaCorrection;
+	vec4 PostParams;	// x = 1 when the grading is on
 };
 
 struct D3D11BloomPushConstants

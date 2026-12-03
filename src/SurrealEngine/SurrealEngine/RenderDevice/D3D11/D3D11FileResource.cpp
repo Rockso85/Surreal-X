@@ -1160,6 +1160,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float Brightness;
 				float HdrScale;
 				float4 GammaCorrection;
+				float4 PostParams;	// x = 1 when the grading is on
 			}
 
 			SamplerState samplerTex
@@ -1318,10 +1319,18 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			Output main(Input input)
 			{
 				Output output;
-				// Sharpened before the colour work, so the grade and the curve are applied to clean
-				// edges rather than to edges the grade has already softened.
-				float3 color = gammaCorrect(colorCorrect(sharpenImage(input.texCoord)));
-				color = vignetteImage(gradeImage(color), input.texCoord);
+				float3 color = tex.Sample(samplerTex, input.texCoord).rgb;
+				if (PostParams.x > 0.5)
+				{
+					// Sharpened before the colour work, so the grade and the curve are applied to
+					// clean edges rather than to edges the grade has already softened.
+					color = gammaCorrect(colorCorrect(sharpenImage(input.texCoord)));
+					color = vignetteImage(gradeImage(color), input.texCoord);
+				}
+				else
+				{
+					color = gammaCorrect(colorCorrect(color));
+				}
 			#if defined(HDR_MODE)
 				output.outColor = float4(linearHdr(color), 1.0f);
 			#else

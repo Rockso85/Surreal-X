@@ -210,6 +210,8 @@ void Engine::Run()
 	consoleDynamicLighting = false;
 	// Shadows are not a setting any more: they stay on, and there is no row to change it.
 	consoleShadows = true;
+	// The present pass grading, on by default, one switch for all of it.
+	consolePostProcess = IniBool("SurrealConsole", "PostProcess", true);
 	// Forced off regardless of what an old ini says. See the settings page for the measurement.
 	consoleGlobalIllumination = 0;
 	consoleRelief = atoi(packages->GetIniValue("user", "SurrealConsole", "ReliefIntensity", "50").c_str()) * 0.01f;
@@ -248,6 +250,7 @@ void Engine::Run()
 		device->PackPerPixel = consolePerPixel;
 		device->PackDynamicLighting = consoleDynamicLighting;
 		device->PackShadows = consoleShadows;
+		device->PostProcess = consolePostProcess;
 		device->PackGI = consoleGlobalIllumination > 0;
 		device->GIStrength = consoleGlobalIllumination == 1 ? 0.25f : 0.5f;
 		// Needs a readable depth buffer, which means single sampled scene buffers.
@@ -2599,7 +2602,8 @@ namespace
 			MusicVolume = 15,
 			SoundVolume = 16,
 			GlobalIllumination = 17,
-			Back = 18
+			Back = 18,
+			PostProcessing = 19
 	};
 
 	// Fixed number of writable slots; the load page lists only the ones that exist.
@@ -2689,6 +2693,8 @@ void Engine::BuildConsoleOverlayPage()
 		addItem("Bump and height maps: " + OnOff(consoleSurfaceDetail), 10);
 		addItem("Per-pixel lighting: " + OnOff(consolePerPixel), 11);
 		addItem("Relief intensity: " + Percent(consoleRelief), 12);
+		// Sharpening, the filmic curve and the vignette in the present pass, as one switch.
+		addItem("Post processing: " + OnOff(consolePostProcess), 19);
 		// The Lighting and Shadows rows are gone: baked lightmaps and the shadow atlas run as they
 		// are, with nothing on this page to switch them off.
 		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 15);
@@ -2851,6 +2857,10 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			ApplyReliefIntensity(consoleRelief + step * 0.05f);
 			BuildConsoleOverlayPage();
 			break;
+		case ConsoleOverlaySetting::PostProcessing:
+			ApplyPostProcessing(step > 0.0f);
+			BuildConsoleOverlayPage();
+			break;
 		case ConsoleOverlaySetting::DynamicLighting:
 			break;
 		case ConsoleOverlaySetting::GlobalIllumination:
@@ -2899,6 +2909,10 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			break;
 		case ConsoleOverlaySetting::PerPixelLighting:
 			ApplyPerPixelLighting(!consolePerPixel);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::PostProcessing:
+			ApplyPostProcessing(!consolePostProcess);
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::DynamicLighting:
@@ -3981,3 +3995,15 @@ const char* Engine::keynames[256] =
 	/*F8*/ "ExSel", "ErEof", "Play", "Zoom",
 	/*FC*/ "NoName", "PA1", "OEMClear", ""
 };
+
+void Engine::ApplyPostProcessing(bool enabled)
+{
+	// One switch for the whole present pass grading: sharpening, the filmic curve and the vignette.
+	// It runs on the finished frame, so turning it off restores the vanilla image exactly.
+	consolePostProcess = enabled;
+	if (window && window->GetRenderDevice())
+		window->GetRenderDevice()->PostProcess = enabled;
+	packages->SetIniValue("user", "SurrealConsole", "PostProcess", enabled ? "True" : "False");
+	LogMessage(std::string("Console menu: post processing ") + (enabled ? "on" : "off"));
+}
+

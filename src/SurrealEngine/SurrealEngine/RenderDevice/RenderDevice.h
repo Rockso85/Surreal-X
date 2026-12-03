@@ -194,6 +194,8 @@ public:
 	bool PackShadows = true;		// sample the per-light shadow cubes in live lighting
 	virtual void SetGlobalIlluminationEnabled(bool enabled) {}	// may rebuild scene buffers
 	bool PackGI = false;			// screen-space global illumination over the baked scene
+	// The present pass grading: sharpening, the filmic curve and the vignette, as one switch.
+	bool PostProcess = true;
 	float GIStrength = 0.5f;
 	bool GILogged = false;
 

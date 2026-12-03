@@ -159,6 +159,7 @@ public:
 	void ApplySurfaceDetail(bool enabled);
 	void ApplyDynamicLighting(bool enabled);
 	void ApplyShadows(bool enabled);
+	void ApplyPostProcessing(bool enabled);
 	void ApplyGlobalIllumination(int level);
 
 	// Live lighting shadows: bake one depth cube per level light (at level load and whenever a
@@ -244,6 +245,7 @@ public:
 	// Live level lighting instead of the baked lightmaps. Off by default.
 	bool consoleDynamicLighting = false;
 	bool consoleShadows = true;
+	bool consolePostProcess = true;
 	int consoleGlobalIllumination = 0;	// 0 = off, 1 = low, 2 = full
 
 	// The level the shadow cubes were baked for, and which lights own them.

@@ -1697,3 +1697,13 @@ All of it lives in `shaders/Present.frag`, so it cannot interact with anything i
 buffer, no world data, no extra passes, and the HUD is treated exactly like the world rather than
 having something drawn over it. `uwp/check-shaders.py` now builds all sixteen present variants, which
 it never did before; that is the variant set the device creates at startup.
+
+## Post processing gets one switch (1.1.67)
+
+The grading added in 1.65 was unconditional. It is now a single row on the settings page,
+"Post processing: On/Off", defaulting on and remembered in the ini.
+
+The switch is carried to the present pass as `PostParams.x` in its constant buffer. Off takes the
+plain path: sample, colour correct, gamma, dither. On takes the graded path: sharpen, filmic curve,
+vignette. Because both paths run in the same shader with the same gamma and colour work, turning it
+off gives back exactly the vanilla image rather than a different-looking frame.
