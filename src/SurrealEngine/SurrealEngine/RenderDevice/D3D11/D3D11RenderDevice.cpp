@@ -2281,7 +2281,7 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 		float worldRadius = invRadiusSqr > 0.0f ? 1.0f / std::sqrt(invRadiusSqr) : 1000.0f;
 		info.packlights.ShadowWorld[i] = vec4(Surface.LightLocations[i], worldRadius);
 		// Live lighting reads that light's depth cube from the atlas, when it has one.
-		int shadowIndex = FindShadowLight(Surface.LightLocations[i]);
+		int shadowIndex = PackShadows ? FindShadowLight(Surface.LightLocations[i]) : -1;
 		if (shadowIndex >= 0)
 		{
 			info.packlights.Shadow[i] = vec4((float)(shadowIndex * 6), 0.0f, 0.0f, 0.0f);

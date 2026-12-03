@@ -205,6 +205,9 @@ void Engine::Run()
 	consolePerPixel = IniBool("SurrealConsole", "PerPixelLighting", true);
 	// Live level lighting: off by default until it has been seen next to the baked look.
 	consoleDynamicLighting = IniBool("SurrealConsole", "DynamicLighting", false);
+	// Per-light shadows in live lighting. Its own switch: turning it off leaves the lighting alone,
+	// which is what tells a shadow artefact apart from a lighting one.
+	consoleShadows = IniBool("SurrealConsole", "Shadows", true);
 	consoleRelief = atoi(packages->GetIniValue("user", "SurrealConsole", "ReliefIntensity", "50").c_str()) * 0.01f;
 	if (!(consoleRelief >= 0.0f && consoleRelief <= 1.0f))
 		consoleRelief = 0.5f;
@@ -240,6 +243,7 @@ void Engine::Run()
 		device->PackHeightMaps = consoleSurfaceDetail;
 		device->PackPerPixel = consolePerPixel;
 		device->PackDynamicLighting = consoleDynamicLighting;
+		device->PackShadows = consoleShadows;
 	// Turning live lighting on needs the light depth cubes; turning it off leaves them alone so
 	// the next switch back is instant.
 	ShadowLevel = nullptr;
@@ -2583,9 +2587,10 @@ namespace
 			PerPixelLighting = 11,
 			ReliefIntensity = 12,
 			DynamicLighting = 13,
-			MusicVolume = 14,
-			SoundVolume = 15,
-			Back = 16
+			Shadows = 14,
+			MusicVolume = 15,
+			SoundVolume = 16,
+			Back = 17
 	};
 
 	// Fixed number of writable slots; the load page lists only the ones that exist.
@@ -2672,9 +2677,10 @@ void Engine::BuildConsoleOverlayPage()
 		addItem("Relief intensity: " + Percent(consoleRelief), 12);
 		// Light the level from its live lights instead of the baked lightmaps.
 		addItem("Lighting: " + (consoleDynamicLighting ? std::string("Dynamic") : std::string("Baked")), 13);
-		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 14);
-		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 15);
-		addItem("Back", 16);
+		addItem("Shadows: " + (consoleShadows ? std::string("On") : std::string("Off")), 14);
+		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 15);
+		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 16);
+		addItem("Back", 17);
 	}
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save)
 	{
@@ -2830,6 +2836,10 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			ApplyDynamicLighting(step > 0.0f);
 			BuildConsoleOverlayPage();
 			break;
+		case ConsoleOverlaySetting::Shadows:
+			ApplyShadows(step > 0.0f);
+			BuildConsoleOverlayPage();
+			break;
 		case ConsoleOverlaySetting::MusicVolume:
 			ApplyMusicVolume(consoleMenuMusicVolume + (int)(step * 26.0f));
 			BuildConsoleOverlayPage();
@@ -2876,6 +2886,10 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			break;
 		case ConsoleOverlaySetting::DynamicLighting:
 			ApplyDynamicLighting(!consoleDynamicLighting);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::Shadows:
+			ApplyShadows(!consoleShadows);
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::Back:
@@ -3459,6 +3473,17 @@ void Engine::CollectShadowCasters(RenderDevice* device, const vec3& location, fl
 		device->AddShadowCaster(points, numverts);
 		ShadowCasterCount++;
 	}
+}
+
+void Engine::ApplyShadows(bool enabled)
+{
+	// Only the shadow lookup; the lighting itself is untouched. Useful on its own terms, and the
+	// fastest way to tell a shadow artefact from a lighting one.
+	consoleShadows = enabled;
+	if (window && window->GetRenderDevice())
+		window->GetRenderDevice()->PackShadows = enabled;
+	packages->SetIniValue("user", "SurrealConsole", "Shadows", enabled ? "True" : "False");
+	LogMessage(std::string("Console menu: shadows ") + (enabled ? "on" : "off"));
 }
 
 void Engine::ApplyDynamicLighting(bool enabled)

@@ -989,3 +989,14 @@ Diagnostics added in the same build: after the first light is baked, one face is
 texture and logged as depth range and how many texels were written, and the number of surfaces that
 received a shadow slice is counted (`ShadowSlicesAssigned`). A face logged as all 1.0 means the depth
 pass drew nothing; a face with a real range plus zero slices means the lookup never asks for it.
+
+## Shadows switch (1.1.26)
+
+`Settings > Shadows` (`SurrealConsole/Shadows`, default on) turns off only the shadow lookup in live
+lighting: `DrawComplexSurface` packs `-1` for every light instead of a slice, so the fragment shader
+skips the cube and lights normally. The lighting itself is untouched, which makes the switch a clean
+way to tell a shadow artefact from a lighting one - if a dark region survives with shadows off, the
+shadows are not producing it.
+
+The bake's own probe reported a healthy atlas in 1.1.25: face 0 ranged 0.000211 to 1.0 with 4214 of
+16384 texels written, so the depth pass runs and writes real distances.

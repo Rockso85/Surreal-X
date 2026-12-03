@@ -158,6 +158,7 @@ public:
 	void ApplyCrosshair(bool enabled);
 	void ApplySurfaceDetail(bool enabled);
 	void ApplyDynamicLighting(bool enabled);
+	void ApplyShadows(bool enabled);
 
 	// Live lighting shadows: bake one depth cube per level light (at level load and whenever a
 	// light moves). Cheap to call every frame; it only does work when something changed.
@@ -241,6 +242,7 @@ public:
 	bool consolePerPixel = true;
 	// Live level lighting instead of the baked lightmaps. Off by default.
 	bool consoleDynamicLighting = false;
+	bool consoleShadows = true;
 
 	// The level the shadow cubes were baked for, and which lights own them.
 	ULevel* ShadowLevel = nullptr;

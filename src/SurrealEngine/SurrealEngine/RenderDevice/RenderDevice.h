@@ -191,6 +191,7 @@ public:
 	bool PackHeightMaps = true;
 	bool PackPerPixel = true;		// shade bump maps from the level's lights
 	bool PackDynamicLighting = false;	// light level geometry live instead of from the lightmap
+	bool PackShadows = true;		// sample the per-light shadow cubes in live lighting
 
 	// Shadows for live lighting. The engine hands over each light and the level polygons around
 	// it; the device renders that light's depth cube once, and again when the light moves.
