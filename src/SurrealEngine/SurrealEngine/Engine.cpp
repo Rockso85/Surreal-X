@@ -250,7 +250,7 @@ void Engine::Run()
 		device->PackDynamicLighting = consoleDynamicLighting;
 		device->PackShadows = consoleShadows;
 		device->PackGI = consoleGlobalIllumination > 0;
-		device->GIStrength = consoleGlobalIllumination == 1 ? 0.35f : 0.75f;
+		device->GIStrength = consoleGlobalIllumination == 1 ? 0.5f : 1.0f;
 	// Turning live lighting on needs the light depth cubes; turning it off leaves them alone so
 	// the next switch back is instant.
 	ShadowLevel = nullptr;
@@ -2791,7 +2791,8 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 	const float step = (pad.Left ? -1.0f : 0.0f) + (pad.Right ? 1.0f : 0.0f);
 	if (settingsPage && step != 0.0f)
 	{
-		switch ((ConsoleOverlaySetting)consoleOverlayIndex)
+		const int stepAction = consoleOverlayIndex < (int)consoleOverlayActions.size() ? consoleOverlayActions[consoleOverlayIndex] : -1;
+		switch ((ConsoleOverlaySetting)stepAction)
 		{
 		default:
 			break;
@@ -2875,7 +2876,7 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 
 	if (settingsPage)
 	{
-		switch ((ConsoleOverlaySetting)consoleOverlayIndex)
+		switch ((ConsoleOverlaySetting)action)
 		{
 		case ConsoleOverlaySetting::InvertLook:
 			ApplyLookInversion(!consoleInvertLook);
@@ -3515,7 +3516,7 @@ void Engine::ApplyGlobalIllumination(int level)
 	if (window && window->GetRenderDevice())
 	{
 		window->GetRenderDevice()->PackGI = level > 0;
-		window->GetRenderDevice()->GIStrength = level == 1 ? 0.35f : 0.75f;
+		window->GetRenderDevice()->GIStrength = level == 1 ? 0.5f : 1.0f;
 	}
 	packages->SetIniValue("user", "SurrealConsole", "GlobalIllumination", std::to_string(level));
 	LogMessage("Console menu: global illumination " + GILabel(level));

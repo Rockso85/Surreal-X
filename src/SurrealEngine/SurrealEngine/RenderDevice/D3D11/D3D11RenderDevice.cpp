@@ -1571,6 +1571,13 @@ void D3D11RenderDevice::RunGIPass()
 	if (!GIPass.GIMarch || !GIPass.GIComposite || !GIPass.GIConstantBuffer)
 		return;
 
+	if (!GILogged)
+	{
+		GILogged = true;
+		LogMessage("GI: marching at " + std::to_string(SceneBuffers.GIBufferSizeX) + "x" + std::to_string(SceneBuffers.GIBufferSizeY) +
+			" strength " + std::to_string(GIStrength) + ", depth " + (SceneBuffers.DepthShaderView ? "readable" : "unavailable"));
+	}
+
 	D3D11GIPushConstants pushconstants = {};
 	pushconstants.ViewToClip = CurrentFrame->Projection;
 	pushconstants.ProjParams = vec4(1.0f, 32768.0f, RProjZ, Aspect);

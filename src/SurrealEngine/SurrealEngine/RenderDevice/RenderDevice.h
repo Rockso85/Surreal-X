@@ -193,7 +193,8 @@ public:
 	bool PackDynamicLighting = false;	// light level geometry live instead of from the lightmap
 	bool PackShadows = true;		// sample the per-light shadow cubes in live lighting
 	bool PackGI = false;			// screen-space global illumination over the baked scene
-	float GIStrength = 0.35f;
+	float GIStrength = 0.5f;
+	bool GILogged = false;
 
 	// Shadows for live lighting. The engine hands over each light and the level polygons around
 	// it; the device renders that light's depth cube once, and again when the light moves.

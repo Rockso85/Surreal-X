@@ -1242,3 +1242,17 @@ Implementation notes, for the next person:
 - 8 directions x 8 steps, jittered per pixel by a frame counter. There is no temporal accumulation,
   so higher strengths will show some crawl in motion; a history buffer is the next upgrade.
 - Strength adds light, so Full (0.75) is deliberately not subtle.
+
+## Settings rows are addressed by id, not by position (1.1.42)
+
+Removing the Lighting row in 1.1.40 shifted every row below it up by one, but both settings switches
+still cast the row *index* to a `ConsoleOverlaySetting`. So from Shadows down, each row operated on
+the setting above it: the Shadows row hit the emptied Lighting case and did nothing, and the new
+Global illumination row toggled Sound volume. Both switches now use the id the row was added with
+(`consoleOverlayActions[index]`), which is what the ids were always for.
+
+The lesson is cheap to apply elsewhere: a row's position on the page is presentation, its id is
+identity, and only one of those may be used to decide what a button does.
+
+Global illumination strength was also raised for the first switch-on (Low 0.5, Full 1.0) because the
+first build's 0.35 was too faint to judge in a dim corridor.
