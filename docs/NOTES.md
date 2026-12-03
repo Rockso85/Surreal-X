@@ -1196,3 +1196,22 @@ misalignment, not an animating light source, and it explains why disabling shado
 World-space points now use `CurrentFrame->WorldToView` alone, falling back to the old matrix only when no
 scene node is set. Tessellation subdivision still uses `ObjectToView`, which is correct there because it
 works in object space.
+
+## Dynamic level lighting withdrawn (1.1.40)
+
+The Lighting row is gone and `consoleDynamicLighting` is forced false, so the level is always shaded from
+its baked lightmaps. The live-light path has been the source of nearly every defect since it landed - the
+forcefield normal, the unlit movers, the blue meshes, the light-space bug, the shadow state, the black
+screens - and the baked look is the one the map was built around. The Shadows toggle stays.
+
+## Why not RTGI
+
+Real ray-traced global illumination needs DXR, and DXR is a D3D12 feature. This renderer is D3D11 inside a
+UWP app, and UWP on console does not offer DXR to a D3D11 device, so "an RTGI shader" is not a thing that
+can be dropped in: it would mean a D3D12 renderer, a ray-tracing pipeline, BVH construction for level BSP,
+and acceleration-structure rebuilds for movers. That is a rewrite of the renderer, not a shader.
+
+What is achievable on this hardware and this API is a screen-space pass: SSAO from the depth and normal
+buffers already in the scene target, or a cheap screen-space bounce that samples the lit colour of
+neighbouring pixels. Both work on top of baked lightmaps and neither needs per-frame light maths. That is
+the next thing to build, as its own change, behind its own console row.

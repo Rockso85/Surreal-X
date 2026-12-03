@@ -204,7 +204,10 @@ void Engine::Run()
 	consoleSurfaceDetail = IniBool("SurrealConsole", "DetailMaps", true);
 	consolePerPixel = IniBool("SurrealConsole", "PerPixelLighting", true);
 	// Live level lighting: off by default until it has been seen next to the baked look.
-	consoleDynamicLighting = IniBool("SurrealConsole", "DynamicLighting", false);
+	// Dynamic level lighting is withdrawn: it never matched the baked look, and every attempt to
+	// soften the seam between it and the lightmaps moved the problem rather than fixing it.
+	// Lighting is baked, always; any extra lighting has to come from a screen-space pass instead.
+	consoleDynamicLighting = false;
 	// Per-light shadows in live lighting. Its own switch: turning it off leaves the lighting alone,
 	// which is what tells a shadow artefact apart from a lighting one.
 	consoleShadows = IniBool("SurrealConsole", "Shadows", true);
@@ -2675,8 +2678,7 @@ void Engine::BuildConsoleOverlayPage()
 		addItem("Bump and height maps: " + OnOff(consoleSurfaceDetail), 10);
 		addItem("Per-pixel lighting: " + OnOff(consolePerPixel), 11);
 		addItem("Relief intensity: " + Percent(consoleRelief), 12);
-		// Light the level from its live lights instead of the baked lightmaps.
-		addItem("Lighting: " + (consoleDynamicLighting ? std::string("Dynamic") : std::string("Baked")), 13);
+		// The Lighting row is gone: baked lightmaps only. Shadows keep their own toggle.
 		addItem("Shadows: " + (consoleShadows ? std::string("On") : std::string("Off")), 14);
 		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 15);
 		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 16);
@@ -2833,8 +2835,6 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::DynamicLighting:
-			ApplyDynamicLighting(step > 0.0f);
-			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::Shadows:
 			ApplyShadows(step > 0.0f);
@@ -2885,8 +2885,6 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::DynamicLighting:
-			ApplyDynamicLighting(!consoleDynamicLighting);
-			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::Shadows:
 			ApplyShadows(!consoleShadows);
