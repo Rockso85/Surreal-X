@@ -208,11 +208,10 @@ void Engine::Run()
 	// soften the seam between it and the lightmaps moved the problem rather than fixing it.
 	// Lighting is baked, always; any extra lighting has to come from a screen-space pass instead.
 	consoleDynamicLighting = false;
-	// Per-light shadows in live lighting. Its own switch: turning it off leaves the lighting alone,
-	// which is what tells a shadow artefact apart from a lighting one.
-	consoleShadows = IniBool("SurrealConsole", "Shadows", true);
-	consoleGlobalIllumination = atoi(packages->GetIniValue("user", "SurrealConsole", "GlobalIllumination", "0").c_str());
-	consoleGlobalIllumination = std::clamp(consoleGlobalIllumination, 0, 2);
+	// Shadows are not a setting any more: they stay on, and there is no row to change it.
+	consoleShadows = true;
+	// Forced off regardless of what an old ini says. See the settings page for the measurement.
+	consoleGlobalIllumination = 0;
 	consoleRelief = atoi(packages->GetIniValue("user", "SurrealConsole", "ReliefIntensity", "50").c_str()) * 0.01f;
 	if (!(consoleRelief >= 0.0f && consoleRelief <= 1.0f))
 		consoleRelief = 0.5f;
@@ -250,8 +249,7 @@ void Engine::Run()
 		device->PackDynamicLighting = consoleDynamicLighting;
 		device->PackShadows = consoleShadows;
 		device->PackGI = consoleGlobalIllumination > 0;
-		device->GIStrength = consoleGlobalIllumination == 1 ? 0.5f : 1.0f;
-		device->GIAOStrength = consoleGlobalIllumination == 1 ? 0.25f : 0.45f;
+		device->GIStrength = consoleGlobalIllumination == 1 ? 0.25f : 0.5f;
 		// Needs a readable depth buffer, which means single sampled scene buffers.
 		device->SetGlobalIlluminationEnabled(consoleGlobalIllumination > 0);
 	// Turning live lighting on needs the light depth cubes; turning it off leaves them alone so
@@ -2691,8 +2689,8 @@ void Engine::BuildConsoleOverlayPage()
 		addItem("Bump and height maps: " + OnOff(consoleSurfaceDetail), 10);
 		addItem("Per-pixel lighting: " + OnOff(consolePerPixel), 11);
 		addItem("Relief intensity: " + Percent(consoleRelief), 12);
-		// The Lighting row is gone: baked lightmaps only. Shadows keep their own toggle.
-		addItem("Shadows: " + (consoleShadows ? std::string("On") : std::string("Off")), 14);
+		// The Lighting and Shadows rows are gone: baked lightmaps and the shadow atlas run as they
+		// are, with nothing on this page to switch them off.
 		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 15);
 		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 16);
 		// No global illumination row. The screen space gather was measured on the target console at
@@ -2700,9 +2698,6 @@ void Engine::BuildConsoleOverlayPage()
 		// rays leave through the empty air in front of the viewer and die at the near plane. What did
 		// reach the image flickered over the HUD. The pass and its setting are kept in the code but
 		// there is nothing to switch on until light exists in world space rather than in the frame.
-		// Indirect light from a volume baked at level load in world space. Unlike the screen space
-		// attempt it cannot follow the camera, because the light is not in the frame.
-		addItem("Global illumination: " + GILabel(consoleGlobalIllumination), 17);
 		addItem("Back", 18);
 	}
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save)
@@ -2858,10 +2853,6 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			break;
 		case ConsoleOverlaySetting::DynamicLighting:
 			break;
-		case ConsoleOverlaySetting::Shadows:
-			ApplyShadows(step > 0.0f);
-			BuildConsoleOverlayPage();
-			break;
 		case ConsoleOverlaySetting::GlobalIllumination:
 			ApplyGlobalIllumination(consoleGlobalIllumination + (step > 0.0f ? 1 : -1));
 			BuildConsoleOverlayPage();
@@ -2911,10 +2902,6 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::DynamicLighting:
-			break;
-		case ConsoleOverlaySetting::Shadows:
-			ApplyShadows(!consoleShadows);
-			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::GlobalIllumination:
 			ApplyGlobalIllumination(consoleGlobalIllumination >= 2 ? 0 : consoleGlobalIllumination + 1);
@@ -3524,8 +3511,7 @@ void Engine::ApplyGlobalIllumination(int level)
 	if (window && window->GetRenderDevice())
 	{
 		window->GetRenderDevice()->PackGI = level > 0;
-		window->GetRenderDevice()->GIStrength = level == 1 ? 0.5f : 1.0f;
-		window->GetRenderDevice()->GIAOStrength = level == 1 ? 0.25f : 0.45f;
+		window->GetRenderDevice()->GIStrength = level == 1 ? 0.25f : 0.5f;
 		// The depth buffer is only readable single sampled, so the two switch together.
 		window->GetRenderDevice()->SetGlobalIlluminationEnabled(level > 0);
 	}

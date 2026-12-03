@@ -23,7 +23,6 @@ targets = [
     ("GI.frag", "ps_5_0", []),
     ("GI.frag", "ps_5_0", ["GI_MSAA"]),
     ("GIComposite.frag", "ps_5_0", []),
-    ("GIAO.frag", "ps_5_0", []),
     ("GIDenoise.frag", "ps_5_0", ["DENOISE_HORIZONTAL"]),
     ("GIDenoise.frag", "ps_5_0", ["DENOISE_VERTICAL"]),
 ]

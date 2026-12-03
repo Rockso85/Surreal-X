@@ -193,13 +193,8 @@ public:
 	bool PackDynamicLighting = false;	// light level geometry live instead of from the lightmap
 	bool PackShadows = true;		// sample the per-light shadow cubes in live lighting
 	virtual void SetGlobalIlluminationEnabled(bool enabled) {}	// may rebuild scene buffers
-
-	// A coarse volume of light baked at level load in world space, RGBA8: rgb is the light
-	// arriving at the point, a is how open it is. Null data clears it.
-	virtual void SetIrradianceGrid(const vec3& gridMin, const vec3& gridExtent, int dimX, int dimY, int dimZ, const uint8_t* rgba) {}
 	bool PackGI = false;			// screen-space global illumination over the baked scene
 	float GIStrength = 0.5f;
-	float GIAOStrength = 0.0f;	// how far the baked and screen space occlusion darken the image
 	bool GILogged = false;
 
 	// Shadows for live lighting. The engine hands over each light and the level polygons around

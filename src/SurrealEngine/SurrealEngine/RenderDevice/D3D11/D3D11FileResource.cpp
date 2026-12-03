@@ -709,9 +709,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float4x4 WorldToViewPrev;
 				float4x4 ProjectionPrev;
 				float4 HistoryParams;	// x = history valid, y = how much to keep
-				float4 GridMin;		// xyz = world min, w = volume present
-				float4 GridExtent;	// xyz = world extent, w = occlusion strength
-				float4 GridDims;
 			}
 
 			SamplerState samplerTex
@@ -734,16 +731,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 			Texture2D<float4> texHistory;
 			Texture2D<float4> texNormal;
-
-			// The level's baked irradiance volume, sampled by world position.
-			Texture3D<float4> texGrid : register(t4);
-			SamplerState samplerGrid : register(s1)
-			{
-				Filter = MIN_MAG_MIP_LINEAR;
-				AddressU = Clamp;
-				AddressV = Clamp;
-				AddressW = Clamp;
-			};
 
 			float sampleDepth(float2 uv)
 			{
@@ -806,35 +793,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				return normalAt(uv, pos, texel);
 			}
 
-			// Contact occlusion from the depth buffer alone. Eight taps on a fixed disc, so the
-			// pattern is the same in every frame and nothing crawls. The volume knows the room;
-			// this knows what the room is currently holding.
-			float screenSpaceOcclusion(float2 uv, float3 pos, float3 n)
-			{
-				float2 disc[8] = {
-					float2(0.32, 0.00), float2(-0.32, 0.00), float2(0.00, 0.32), float2(0.00, -0.32),
-					float2(0.23, 0.23), float2(-0.23, 0.23), float2(0.23, -0.23), float2(-0.23, -0.23)
-				};
-				float radius = clamp(abs(pos.z) * 0.09, 8.0, 64.0);
-				float2 stepUv = radius / max(abs(pos.z) * 2.0 * ProjParams.z, 0.001);
-				float occluded = 0.0;
-				for (int i = 0; i < 8; i++)
-				{
-					float2 suv = uv + disc[i] * stepUv;
-					float sd = sampleDepth(suv);
-					if (sd >= 0.9999 || sd <= 0.0)
-						continue;
-					float3 d = viewPosFromDepth(suv, sd) - pos;
-					float dist = length(d);
-					if (dist < 0.01 || dist > radius)
-						continue;
-					float facing = dot(n, d / dist);
-					if (facing > 0.0)
-						occluded += facing * saturate(1.0 - dist / radius);
-				}
-				return saturate(1.0 - occluded * 0.55);
-			}
-
 			Output main(Input input)
 			{
 				Output output;
@@ -850,21 +808,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 				float3 pos = viewPosFromDepth(uv, depth);
 				float2 texel = 1.0 / Screen.zw;
-
-				// The baked volume. Its light was computed once, in world space, from the level's
-				// own lights and geometry, so it cannot follow the camera, and nothing in it is
-				// rebuilt per frame, so it cannot flicker.
-				if (GridMin.w > 0.5)
-				{
-					float3 world = mul(CameraToWorld, float4(pos, 1.0)).xyz;
-					float3 cellUv = (world - GridMin.xyz) / max(GridExtent.xyz, float3(1.0, 1.0, 1.0));
-					float4 cell = texGrid.SampleLevel(samplerGrid, cellUv, 0);
-					float3 n = sampleNormal(uv, pos, texel);
-					float ssao = screenSpaceOcclusion(uv, pos, n);
-					float open = saturate(cell.a) * lerp(1.0, ssao, 0.75);
-					output.outColor = float4(saturate(cell.rgb), saturate(open));
-					return output;
-				}
 
 				// A silhouette has no usable normal, and rays fired from one land on whatever is
 				// behind the object, changing every time the camera moves. Contribute nothing.
@@ -1003,56 +946,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				}
 
 				output.outColor = float4(gi, pos.z);
-				return output;
-			}
-		)";
-	}
-	else if (filename == "shaders/GIAO.frag")
-	{
-		return R"(
-			struct Input
-			{
-				float4 fragCoord : SV_Position;
-				float2 texCoord : PixelTexCoord;
-			};
-
-			struct Output
-			{
-				float4 outColor : SV_Target;
-			};
-
-			cbuffer GIPushConstants
-			{
-				float4x4 ViewToClip;
-				float4 ProjParams;
-				float4 GIParams;
-				float4 Screen;
-				float4x4 CameraToWorld;
-				float4x4 WorldToViewPrev;
-				float4x4 ProjectionPrev;
-				float4 HistoryParams;
-				float4 GridMin;
-				float4 GridExtent;
-				float4 GridDims;
-			}
-
-			SamplerState samplerTex
-			{
-				Filter = MIN_MAG_MIP_LINEAR;
-				AddressU = Clamp;
-				AddressV = Clamp;
-			};
-
-			// Alpha of the gi buffer is how open the surface is, one below any occlusion.
-			Texture2D tex;
-
-			Output main(Input input)
-			{
-				Output output;
-				float open = saturate(tex.SampleLevel(samplerTex, input.texCoord, 0).a);
-				// Drawn with a multiply blend: one leaves the pixel alone, less than one darkens it.
-				float ao = lerp(1.0, open, saturate(GridExtent.w));
-				output.outColor = float4(ao, ao, ao, 1.0);
 				return output;
 			}
 		)";
@@ -1203,13 +1096,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float4 ProjParams;
 				float4 GIParams;
 				float4 Screen;
-				float4x4 CameraToWorld;
-				float4x4 WorldToViewPrev;
-				float4x4 ProjectionPrev;
-				float4 HistoryParams;
-				float4 GridMin;
-				float4 GridExtent;
-				float4 GridDims;
 			}
 
 			SamplerState samplerTex

@@ -1695,7 +1695,6 @@ void D3D11RenderDevice::CreateGIPass()
 	CreatePixelShader(GIPass.GIMarch, "GIPass.GIMarch", "shaders/GI.frag");
 	CreatePixelShader(GIPass.GIMarchMS, "GIPass.GIMarchMS", "shaders/GI.frag", { "GI_MSAA" });
 	CreatePixelShader(GIPass.GIComposite, "GIPass.GIComposite", "shaders/GIComposite.frag");
-	CreatePixelShader(GIPass.GIAO, "GIPass.GIAO", "shaders/GIAO.frag");
 	CreatePixelShader(GIPass.GIDenoiseH, "GIPass.GIDenoiseH", "shaders/GIDenoise.frag", { "DENOISE_HORIZONTAL" });
 	CreatePixelShader(GIPass.GIDenoiseV, "GIPass.GIDenoiseV", "shaders/GIDenoise.frag", { "DENOISE_VERTICAL" });
 
@@ -1806,11 +1805,6 @@ void D3D11RenderDevice::RunGIPass()
 	// movement it was trying to cure. The shader keeps the branch for when there is a velocity
 	// buffer to reproject with properly.
 	pushconstants.HistoryParams = vec4(0.0f, 0.0f, 0.0f, 0.0f);
-	// The baked volume, when the level produced one. Sampling it replaces the march entirely:
-	// the light lives in world space, so there is nothing here to follow the camera.
-	pushconstants.GridMin = vec4(IrradianceMin, IrradianceVolumeView ? 1.0f : 0.0f);
-	pushconstants.GridExtent = vec4(IrradianceExtent, GIAOStrength);
-	pushconstants.GridDims = vec4((float)IrradianceDims[0], (float)IrradianceDims[1], (float)IrradianceDims[2], 0.0f);
 	GIFrameCounter++;
 
 	D3D11_VIEWPORT viewport = {};
@@ -1838,16 +1832,15 @@ void D3D11RenderDevice::RunGIPass()
 	// The march: scene colour and depth in, indirect light out, last frame's result as history.
 	{
 		ID3D11RenderTargetView* rtvs[1] = { SceneBuffers.GIBufferView[currentIndex].get() };
-		ID3D11ShaderResourceView* srvs[5] = { SceneBuffers.PPImageShaderView[0].get(), SceneBuffers.DepthShaderView.get(),
-			SceneBuffers.GIBufferShaderView[historyIndex].get(), SceneBuffers.NormalShaderView.get(),
-			IrradianceVolumeView.get() };
+		ID3D11ShaderResourceView* srvs[4] = { SceneBuffers.PPImageShaderView[0].get(), SceneBuffers.DepthShaderView.get(),
+			SceneBuffers.GIBufferShaderView[historyIndex].get(), SceneBuffers.NormalShaderView.get() };
 		Context->OMSetRenderTargets(1, rtvs, nullptr);
 		Context->RSSetViewports(1, &viewport);
 		Context->PSSetShader(marchShader, nullptr, 0);
-		Context->PSSetShaderResources(0, 5, srvs);
+		Context->PSSetShaderResources(0, 4, srvs);
 		Context->Draw(6, 0);
-		ID3D11ShaderResourceView* nullsrvs[5] = { nullptr, nullptr, nullptr, nullptr, nullptr };
-		Context->PSSetShaderResources(0, 5, nullsrvs);
+		ID3D11ShaderResourceView* nullsrvs[4] = { nullptr, nullptr, nullptr, nullptr };
+		Context->PSSetShaderResources(0, 4, nullsrvs);
 	}
 
 	// Two separable passes over the gather. The march can only afford a handful of rays per pixel,
@@ -1989,41 +1982,6 @@ void D3D11RenderDevice::RunGIPass()
 					LogMessage(normalStats);
 				}
 			}
-		}
-	}
-
-	// Occlusion, as a multiply, before the indirect term is added. The baked volume gives the
-	// broad answer and the depth taps refine it with what the room is currently holding.
-	if (IrradianceVolumeView && GIPass.GIAO && GIAOStrength > 0.0f)
-	{
-		if (!GIAOBlendState)
-		{
-			D3D11_BLEND_DESC blendDesc = {};
-			blendDesc.RenderTarget[0].BlendEnable = TRUE;
-			blendDesc.RenderTarget[0].SrcBlend = D3D11_BLEND_DEST_COLOR;
-			blendDesc.RenderTarget[0].DestBlend = D3D11_BLEND_ZERO;
-			blendDesc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
-			blendDesc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
-			blendDesc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
-			blendDesc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-			blendDesc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-			Device->CreateBlendState(&blendDesc, GIAOBlendState.TypedInitPtr());
-		}
-		if (GIAOBlendState)
-		{
-			ID3D11RenderTargetView* rtvs[1] = { SceneBuffers.PPImageView[0].get() };
-			ID3D11ShaderResourceView* srvs[1] = { SceneBuffers.GIBufferShaderView[currentIndex].get() };
-			viewport.Width = (float)SceneBuffers.Width;
-			viewport.Height = (float)SceneBuffers.Height;
-			Context->OMSetRenderTargets(1, rtvs, nullptr);
-			Context->RSSetViewports(1, &viewport);
-			Context->OMSetBlendState(GIAOBlendState, nullptr, 0xffffffff);
-			Context->PSSetShader(GIPass.GIAO, nullptr, 0);
-			Context->PSSetShaderResources(0, 1, srvs);
-			Context->Draw(6, 0);
-			ID3D11ShaderResourceView* nullsrvs[1] = { nullptr };
-			Context->PSSetShaderResources(0, 1, nullsrvs);
-			Context->OMSetBlendState(PresentPass.BlendState, nullptr, 0xffffffff);
 		}
 	}
 
@@ -4372,50 +4330,4 @@ std::vector<uint8_t> D3D11RenderDevice::CompileHlsl(const std::string& filename,
 	bytecode.resize(blob->GetBufferSize());
 	memcpy(bytecode.data(), blob->GetBufferPointer(), bytecode.size());
 	return bytecode;
-}
-
-void D3D11RenderDevice::SetIrradianceGrid(const vec3& gridMin, const vec3& gridExtent, int dimX, int dimY, int dimZ, const uint8_t* rgba)
-{
-	IrradianceVolume.reset();
-	IrradianceVolumeView.reset();
-	IrradianceDims[0] = IrradianceDims[1] = IrradianceDims[2] = 0;
-	if (!rgba || dimX < 2 || dimY < 2 || dimZ < 2)
-		return;
-
-	D3D11_TEXTURE3D_DESC desc = {};
-	desc.Width = (UINT)dimX;
-	desc.Height = (UINT)dimY;
-	desc.Depth = (UINT)dimZ;
-	desc.MipLevels = 1;
-	desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-	desc.Usage = D3D11_USAGE_IMMUTABLE;
-	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-
-	D3D11_SUBRESOURCE_DATA data = {};
-	data.pSysMem = rgba;
-	data.SysMemPitch = (UINT)dimX * 4;
-	data.SysMemSlicePitch = (UINT)dimX * (UINT)dimY * 4;
-
-	if (FAILED(Device->CreateTexture3D(&desc, &data, IrradianceVolume.TypedInitPtr())))
-	{
-		LogMessage("irradiance grid: texture creation failed");
-		return;
-	}
-	SetDebugName(IrradianceVolume, "IrradianceVolume");
-
-	D3D11_SHADER_RESOURCE_VIEW_DESC viewDesc = {};
-	viewDesc.Format = desc.Format;
-	viewDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE3D;
-	viewDesc.Texture3D.MipLevels = 1;
-	if (FAILED(Device->CreateShaderResourceView(IrradianceVolume, &viewDesc, IrradianceVolumeView.TypedInitPtr())))
-	{
-		IrradianceVolume.reset();
-		return;
-	}
-
-	IrradianceMin = gridMin;
-	IrradianceExtent = gridExtent;
-	IrradianceDims[0] = dimX;
-	IrradianceDims[1] = dimY;
-	IrradianceDims[2] = dimZ;
 }

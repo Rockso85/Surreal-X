@@ -1663,3 +1663,18 @@ multiplied into the image before the indirect term is added, using a `DEST_COLOR
 
 Two things to watch on the next build: how long the bake takes (logged in milliseconds), and whether
 the multiply darkens the console overlay, which is drawn before the pass runs.
+
+## Global illumination and the shadow toggle removed (1.1.64)
+
+Both are gone from the settings page, and both passes are gone from the tree rather than switched off.
+
+Global illumination never lit anything. Measured, the screen space gather covered 0.3 percent of the
+screen, and the world space volume baked from the level's lights came back with an empty light term.
+Its occlusion multiply was the only part that reached the image, and because it ran after the overlay
+was drawn it dimmed the main menu and the flyover. Reverted to the 1.1.61 source.
+
+Shadows stay on, always. The row is removed and the value is no longer read from the ini, so there is
+one behaviour rather than two.
+
+What remains for lighting: baked lightmaps, per-pixel level lights, the shadow atlas, relief and
+bump maps.
