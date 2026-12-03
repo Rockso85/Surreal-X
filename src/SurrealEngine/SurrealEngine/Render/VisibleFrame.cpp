@@ -214,11 +214,10 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 
 	uint32_t PolyFlags = surface.PolyFlags;
 	UTexture* texture = surface.Material;
-	// A surface the level gives no material to is not a surface with a texture to show. Drawing
-	// the engine's placeholder over it paints a whole polygon with a stand-in image, which is what
-	// the pale floor was. Leave it out, as the original engine's levels expect.
+	// A surface the level gives no material to still has to be drawn: skipping it leaves a hole in
+	// the level. It takes the level's default texture, as the original engine does.
 	if (!texture)
-		return;
+		texture = engine->LevelInfo->DefaultTexture();
 
 	if (surface.Material)
 		PolyFlags |= surface.Material->PolyFlags();

@@ -27,11 +27,13 @@ void VisibleNode::Draw(VisibleFrame* frame)
 	float ZoneUPanSpeed = zoneActor->TexUPanSpeed();
 	float ZoneVPanSpeed = zoneActor->TexVPanSpeed();
 
-	// No material means no texture to draw; the placeholder would paint the polygon with a stand-in
-	// image instead of leaving it as the level has it.
-	if (!surface.Material)
-		return;
-	UTexture* tex = surface.Material->GetAnimTexture();
+	// No material means the level's default texture, not a missing polygon: skipping these left
+	// holes in the level where surfaces had no material.
+	UTexture* tex;
+	if (surface.Material)
+		tex = surface.Material->GetAnimTexture();
+	else
+		tex = engine->LevelInfo->DefaultTexture();
 
 	TextureInfo texture;
 	engine->render->UpdateTexture(tex);

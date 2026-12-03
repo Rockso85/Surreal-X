@@ -1827,3 +1827,17 @@ Sizes are in canvas units, so the HUD scale setting still works: header 23, rows
 header is deliberately a step above the rows. Row height went from 26 to 30 to fit the larger type.
 Unreal's small font remains the fallback if the face ever fails to load, so the menu cannot become
 unreadable.
+
+## Correcting the pale floor: it was the maps, not the placeholder (1.1.79)
+
+Confirmed on the console: the pale floor was the normal and height map code, not surfaces drawn
+with the placeholder texture. The pack guards are back (`PackMapsEnabled`, `PackOverridesEnabled`,
+both false), so no bump or height map is bound and no pack file is read.
+
+1.1.74 also skipped surfaces the level gives no material to, and that was wrong: it removed geometry,
+leaving holes where those polygons should be. Both draw paths take the level's default texture for
+such a surface again, as the original engine does. Skipping is not needed for the floor and it costs
+the level its shape.
+
+Lesson for the log: two changes went in together in 1.1.74, and the one credited with the fix was the
+wrong one. One change at a time is what tells them apart.

@@ -2577,6 +2577,13 @@ void D3D11RenderDevice::SetHitLocation()
 
 D3D11CachedTexture* D3D11RenderDevice::GetPackTexture(TextureInfo* base, bool bump)
 {
+	// Normal and height maps off: they were what painted the pale floor, not the placeholder
+	// surfaces. With this returning the dummy texture the shader gets no bump and no height map,
+	// so no relief, parallax or pack shading runs at all.
+	constexpr bool PackMapsEnabled = false;
+	if (!PackMapsEnabled)
+		return nulltex;
+
 	if (bump ? !PackNormalMaps : !PackHeightMaps)
 		return nulltex;
 
