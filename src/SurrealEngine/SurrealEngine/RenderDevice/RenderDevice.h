@@ -191,12 +191,13 @@ public:
 	// Tessellation is implemented (hull/domain shaders in Scene.tesc/tese) but the console row is
 	// gone: on hardware the patch draws produced nothing and the level's walls disappeared. Kept
 	// permanently off until there is a way to see the result while working on it.
-	// Geometry relief instead of a shader stage: level surfaces are subdivided on the CPU while
-	// they are queued and each new vertex is pushed along the surface normal. Off by default,
-	// and bounded by a per-frame vertex budget and a distance gate so no level can stall on it.
+	// CPU subdivision of level geometry is implemented (DrawSubdividedSurfaceFaces, with the
+	// height decoded from the pack's own mip) but the console row is gone: on hardware the pack's
+	// height maps pushed vertices around by shading data, so walls swelled unevenly and some bent
+	// inward. Kept permanently off; see docs/NOTES.md before reviving it.
 	bool PackSubdivision = false;
-	int PackSubdivisionBudget = 65536;			// vertices per frame
-	float PackSubdivisionDistance = 1500.0f;	// world units
+	int PackSubdivisionBudget = 65536;			// vertices per frame, unused while the flag is off
+	float PackSubdivisionDistance = 1500.0f;	// world units, unused while the flag is off
 };
 
 class RenderDeviceTexture : public CanvasTexture

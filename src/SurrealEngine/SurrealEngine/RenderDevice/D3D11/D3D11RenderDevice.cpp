@@ -3328,9 +3328,7 @@ void D3D11RenderDevice::DrawBatches(bool nextBuffer)
 	{
 		LogMessage("D3D11Drv: draws " + std::to_string(Stats.ComplexSurfaces) + " surfaces, " +
 			std::to_string(Stats.GouraudPolygons) + " gouraud, " + std::to_string(Stats.StencilPolygons) + " stencil, " +
-			std::to_string(QueuedBatches.size()) + " queued batches, relief " +
-			std::to_string(SubdivisionVertices) + " verts on " + std::to_string(SubdivisionSurfaces) + " surfaces, " +
-			std::to_string(SubdivisionSkipped) + " skipped");
+			std::to_string(QueuedBatches.size()) + " queued batches");
 	}
 }
 

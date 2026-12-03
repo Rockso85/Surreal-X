@@ -159,7 +159,6 @@ public:
 	void ApplySurfaceDetail(bool enabled);
 	void ApplyPerPixelLighting(bool enabled);
 	void ApplyReliefIntensity(float value);
-	void ApplyGeometryRelief(bool enabled);
 	void ApplyVibration(int intensity);
 	// Called for every sound an actor plays, so a shot can be felt the moment it is fired
 	// rather than guessed from a held trigger.
@@ -236,11 +235,6 @@ public:
 	bool consoleSurfaceDetail = true;
 	bool consolePerPixel = true;
 	float consoleRelief = 0.5f;
-	// CPU geometry relief: our own switch, off by default because it is the only renderer
-	// feature here that spends CPU time per surface. The budget and gate are ini-only.
-	bool consoleGeometryRelief = false;
-	int consoleGeometryBudget = 65536;
-	float consoleGeometryDistance = 1500.0f;
 	// 0..10, 0 meaning off; firing, taking damage and landing scale by it.
 	int consoleVibration = 10;
 	struct RumbleChannel

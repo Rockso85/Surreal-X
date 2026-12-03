@@ -756,7 +756,7 @@ were worth.
 If it is picked up again, the safer shape is subdivision on the CPU while the surfaces are queued:
 no new pipeline stages, no state to leak between passes, and the height sample comes from the mip
 already loaded in memory. The cost is vertex count, so it needs a distance gate and a hard budget per
-frame. That is what 1.1.14 does - see below.
+frame. That is what 1.1.14-1.1.17 did, and it was withdrawn too - see below.
 
 ## Geometry relief (CPU subdivision, 1.1.14)
 
@@ -834,3 +834,42 @@ subdivision happens every frame rather than being cached per surface, which is w
 to exist at all; and displacement is along the polygon normal, so a surface whose neighbours are
 trimmed from different planes can show a hairline at the border fade.
 
+
+## Geometry relief (withdrawn)
+
+1.1.14-1.1.17 subdivided level surfaces on the CPU and displaced the new vertices along the polygon
+normal by the pack's height map, sampled from the decoded mip. `GeometryRelief` was its own settings
+row, off by default. It is withdrawn in 1.1.18: the row, the ini key and `ApplyGeometryRelief` are
+gone, and `PackSubdivision` stays false. The renderer code remains (`DrawSubdividedSurfaceFaces`,
+`PackHeightSampler` with BC1/BC2/BC4/BC5/BC3-alpha/BGRA8 decoding, the per-surface border fade, the
+budget and gate) because the accounting is sound and it may be a starting point later.
+
+Four hardware runs, four different defects, in the order they appeared:
+
+1. **Nothing at all** (1.1.14). The pack's height maps are DXT1, and the CPU sampler only decoded
+   BC4/BC5/BC3-alpha/BGRA8, so every surface was refused. The one-shot log line named the format,
+   which is the only reason this was diagnosable from the sofa.
+2. **The level torn apart** (1.1.15). Vertices were written at `vptr + base + offset` while `vptr`
+   already points at the surface's reserved slot and `base` counts `vpos` again, so surfaces after the
+   first wrote past their own indices onto stale or out-of-range vertices. Long stretched triangles
+   spanning rooms, texture smeared along them.
+3. **A hilly golf green** (1.1.16). Geometry correct, scale wrong: four levels left 30-40 unit
+   triangles, so the map's bricks averaged into its large-scale gradient and every wall bowed.
+4. **Uneven and unconvincing** (1.1.17). Spacing taken from the texture (2.5 texels), per-surface mean
+   subtracted, depth cut to `0.5 + 2.5 x relief`. Walls still swelled unevenly and some bent inward.
+
+The reasons it cannot be tuned into shape, which is why it is withdrawn rather than fixed again:
+
+- The maps were authored for a shader that shades a brick face. Their gradients encode shading, not a
+  measured surface, so displacing vertices by them turns lighting into lumps.
+- Brick-scale geometry needs a vertex every unit or two; the shared 16k-vertex ring buffer, refilled
+  every frame, allows a vertex every ~10 units on a 256-unit wall. Everything finer is averaged away.
+- Each surface is displaced on its own: its own mean, its own border fade, its own normal sign. Two
+  surfaces that meet do not agree, which reads as walls bending in inconsistent directions.
+- Unreal's level lighting is baked into the lightmap, so displaced vertices add no shading. The only
+  cues are silhouette and the facet tilt picked up by the pixel shader's derivative frame.
+
+If this is ever revisited it needs its own static vertex buffers per surface (built once, not per
+frame), heights shared across neighbouring surfaces instead of per-surface means, and an acceptance
+that the pack's maps are shading data - the result would still be a subtle unevenness, not carved
+bricks. The per-pixel relief the pack was made for is unaffected and remains the shipped look.

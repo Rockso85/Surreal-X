@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.1.17 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.1.18 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
@@ -35,7 +35,7 @@ of retail Store distribution — this is a Developer Mode homebrew package.
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.17.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.18.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -64,8 +64,8 @@ without touching the console.
 | Start | Console menu |
 
 Deadzone, look inversion, sensitivity, auto aim, crosshair, vibration, brightness, HUD scale,
-field of view, music and sound volume, the bump and height maps with their per-pixel lighting,
-relief intensity and geometry relief all live in the console menu under **Settings**.
+field of view, music and sound volume, the bump and height maps with their per-pixel lighting
+and relief intensity all live in the console menu under **Settings**.
 
 ## Console menu
 
@@ -105,53 +105,11 @@ ambient, scale glow and light list the vertex light used are evaluated per pixel
 and items shade smoothly as they move through a room. Geometry without the maps keeps its
 original shading.
 
-Four rows control this: `Bump and height maps` (the pack as a whole), `Per-pixel lighting` (the
+Three rows control this: `Bump and height maps` (the pack as a whole), `Per-pixel lighting` (the
 level's lights, for both geometry and actors; off leaves the relief unshaded and actors on their
-vertex lighting), `Relief intensity` (0-100%) and `Geometry relief` (off by default). They are
-saved as `SurrealConsole/DetailMaps`, `SurrealConsole/PerPixelLighting`,
-`SurrealConsole/ReliefIntensity` and `SurrealConsole/GeometryRelief`, so a pack can also be
+vertex lighting) and `Relief intensity` (0-100%). They are saved as `SurrealConsole/DetailMaps`,
+`SurrealConsole/PerPixelLighting` and `SurrealConsole/ReliefIntensity`, so a pack can also be
 compared against the original look by switching the first row off.
-
-### Geometry relief
-
-`Geometry relief` is the only row that changes the level's geometry rather than its shading. A BSP
-surface reaches the renderer as a convex polygon with a handful of vertices, far too coarse to show
-the map's shape, so with the row on each surface is subdivided while it is queued and every new
-vertex is pushed along the surface normal by the height sampled from the pack's own mip. The
-displacement uses the same curve and mean as the pixel shader's offset mapping, is centred on the
-pack's mean height, and fades to zero over the last 16 units before the polygon's border so
-neighbouring surfaces still meet exactly where they always did.
-
-Vertex spacing comes from the texture, not the distance: a vertex every 2.5 texels (the texture
-scale is its size in world units), up to 24 levels and 3072 vertices per surface. Coarser spacing
-averaged the map's brick detail away and left only its large-scale gradient, so walls bowed like
-hills. For the same reason each surface's average height is subtracted before displacing, so only
-local detail moves a vertex.
-
-Depth is `0.5 + 2.5 x Relief intensity` world units (up to 3): enough to read in the silhouette and
-in the facet tilt the pixel shader's screen-space derivative frame picks up - the level's lighting
-is baked into the lightmap, so a displaced vertex adds no shading of its own - and shallow enough
-that a wall cannot turn into a hill.
-
-It is bounded in three ways, because it is the only feature here that costs CPU time per surface:
-
-- a distance gate (surfaces further than 1500 units keep their plain polygon),
-- a per-frame vertex budget (65536 vertices; surfaces past it keep their plain polygon for that
-  frame, so the cost of the worst case is relief, never a missing wall or a stalled frame),
-- a per-surface cap of 3072 vertices, so no single floor can exhaust a ring buffer.
-
-The two limits are ini-only, `SurrealConsole/GeometryReliefBudget` (2048-262144) and
-`SurrealConsole/GeometryReliefDistance` (256-4000), so they can be tuned on the console without a
-rebuild. The first run of a session logs
-`D3D11Drv: geometry relief active, N levels, depth D, budget B vertices, gate G units`, and every
-240 frames the draw statistics line reports the vertices, surfaces and fallbacks for the last
-frame.
-
-Only height maps the CPU can read are used: BC1's red channel (what the console's pack ships),
-BC2's red channel, BC4, BC5's first channel, BC3's alpha channel and uncompressed BGRA8. A pack
-that ships its heights in another format leaves the level flat and logs `geometry relief cannot
-read this height map, this pack uses <format>` once. Note that this is deliberately not the
-hull/domain shader path of 1.1.7-1.1.12; see `docs/NOTES.md`.
 
 ## Building from source
 
