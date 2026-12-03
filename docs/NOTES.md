@@ -1556,3 +1556,25 @@ onto the undersides of objects.
 
 Known and unfixed by construction: the term changes when the view does, because it can only sample
 what is on screen. Everything tried to hide that made it worse.
+
+## A real normal buffer (1.1.58)
+
+Step one of the three inputs the screen-space pass was missing. The scene pass already draws two
+targets, so the surface normal rides along as a third rather than costing another geometry pass:
+
+- `SceneBuffers.NormalBuffer`, `R8G8B8A8_UNORM`, same size and sample count as the colour buffer
+  because everything bound together must match.
+- `Scene.frag` gains `SV_Target2` and writes the geometric view space normal, encoded. Not the bump
+  or relief normal: bounce rays want the surface, and bump noise in this buffer becomes grain in the
+  gather. A zero normal is guarded, since a NaN here poisons every ray that samples it.
+- The target is bound **only while GI is on**, so it costs nothing when the setting is off. The
+  shader writes the output either way; an unbound target discards.
+- The third blend state entry has to be set explicitly: independent blending is enabled, so without
+  a write mask the target never receives anything. The stencil pipelines write neither hit index nor
+  normal.
+- The gather samples this instead of fitting a normal from four depth taps, which was wrong at every
+  curved edge and was the main source of noise.
+
+Still to do for the full pipeline: a mip chain of scene colour so distant hits sample a blurred
+level instead of a texture (this is what stops the reflection look), and a velocity buffer so history
+can be reused without ghosting.

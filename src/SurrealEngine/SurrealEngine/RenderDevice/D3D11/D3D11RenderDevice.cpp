@@ -659,6 +659,9 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 	SceneBuffers.PPHitBufferView.reset();
 	SceneBuffers.DepthBufferView.reset();
 	SceneBuffers.DepthShaderView.reset();
+	SceneBuffers.NormalShaderView.reset();
+	SceneBuffers.NormalBufferView.reset();
+	SceneBuffers.NormalBuffer.reset();
 	for (int i = 0; i < 2; i++)
 	{
 		SceneBuffers.GIBufferShaderView[i].reset();
@@ -821,6 +824,32 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 			SetDebugName(SceneBuffers.DepthShaderView, "SceneBuffers.DepthShaderView");
 		else
 			SceneBuffers.DepthShaderView.reset();
+	}
+
+	// Normal target: same size and sample count as the colour buffer, because it is drawn alongside
+	// it and targets bound together must match.
+	{
+		texDesc = {};
+		texDesc.Usage = D3D11_USAGE_DEFAULT;
+		texDesc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+		texDesc.Width = width;
+		texDesc.Height = height;
+		texDesc.MipLevels = 1;
+		texDesc.ArraySize = 1;
+		texDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+		texDesc.SampleDesc.Count = SceneBuffers.Multisample;
+		texDesc.SampleDesc.Quality = SceneBuffers.Multisample > 1 ? D3D11_STANDARD_MULTISAMPLE_PATTERN : 0;
+		result = Device->CreateTexture2D(&texDesc, nullptr, SceneBuffers.NormalBuffer.TypedInitPtr());
+		ThrowIfFailed(result, "CreateTexture2D(NormalBuffer) failed");
+		SetDebugName(SceneBuffers.NormalBuffer, "SceneBuffers.NormalBuffer");
+
+		result = Device->CreateRenderTargetView(SceneBuffers.NormalBuffer, nullptr, SceneBuffers.NormalBufferView.TypedInitPtr());
+		ThrowIfFailed(result, "CreateRenderTargetView(NormalBuffer) failed");
+		SetDebugName(SceneBuffers.NormalBufferView, "SceneBuffers.NormalBufferView");
+
+		result = Device->CreateShaderResourceView(SceneBuffers.NormalBuffer, nullptr, SceneBuffers.NormalShaderView.TypedInitPtr());
+		ThrowIfFailed(result, "CreateShaderResourceView(NormalBuffer) failed");
+		SetDebugName(SceneBuffers.NormalShaderView, "SceneBuffers.NormalShaderView");
 	}
 
 	for (int i = 0; i < 2; i++)
@@ -1052,6 +1081,9 @@ void D3D11RenderDevice::CreateScenePass()
 		}
 		blendDesc.RenderTarget[1].BlendEnable = FALSE;
 		blendDesc.RenderTarget[1].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+		// With independent blending on, the third target only gets a write mask if one is set here.
+		blendDesc.RenderTarget[2].BlendEnable = FALSE;
+		blendDesc.RenderTarget[2].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
 		HRESULT result = Device->CreateBlendState(&blendDesc, ScenePass.Pipelines[i].BlendState.TypedInitPtr());
 		ThrowIfFailed(result, "CreateBlendState(ScenePass.Pipelines.BlendState) failed");
 		SetDebugName(ScenePass.Pipelines[i].BlendState, "ScenePass.Pipelines.BlendState");
@@ -1109,6 +1141,8 @@ void D3D11RenderDevice::CreateScenePass()
 		blendDesc.RenderTarget[0].RenderTargetWriteMask = 0;
 		blendDesc.RenderTarget[1].BlendEnable = FALSE;
 		blendDesc.RenderTarget[1].RenderTargetWriteMask = 0;
+		blendDesc.RenderTarget[2].BlendEnable = FALSE;
+		blendDesc.RenderTarget[2].RenderTargetWriteMask = 0;
 		HRESULT result = Device->CreateBlendState(&blendDesc, ScenePass.StencilPipelines[i].BlendState.TypedInitPtr());
 		ThrowIfFailed(result, "CreateBlendState(ScenePass.StencilPipelines.BlendState) failed");
 		SetDebugName(ScenePass.StencilPipelines[i].BlendState, "ScenePass.StencilPipelines.BlendState");
@@ -1153,6 +1187,9 @@ void D3D11RenderDevice::CreateScenePass()
 		blendDesc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
 		blendDesc.RenderTarget[1].BlendEnable = FALSE;
 		blendDesc.RenderTarget[1].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+		// With independent blending on, the third target only gets a write mask if one is set here.
+		blendDesc.RenderTarget[2].BlendEnable = FALSE;
+		blendDesc.RenderTarget[2].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
 		HRESULT result = Device->CreateBlendState(&blendDesc, ScenePass.LinePipeline[i].BlendState.TypedInitPtr());
 		ThrowIfFailed(result, "CreateBlendState(ScenePass.LinePipeline.BlendState) failed");
 		SetDebugName(ScenePass.LinePipeline[i].BlendState, "ScenePass.LinePipeline.BlendState");
@@ -1192,6 +1229,9 @@ void D3D11RenderDevice::CreateScenePass()
 		blendDesc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
 		blendDesc.RenderTarget[1].BlendEnable = FALSE;
 		blendDesc.RenderTarget[1].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+		// With independent blending on, the third target only gets a write mask if one is set here.
+		blendDesc.RenderTarget[2].BlendEnable = FALSE;
+		blendDesc.RenderTarget[2].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
 		HRESULT result = Device->CreateBlendState(&blendDesc, ScenePass.PointPipeline[i].BlendState.TypedInitPtr());
 		ThrowIfFailed(result, "CreateBlendState(ScenePass.LinePipeline.BlendState) failed");
 		SetDebugName(ScenePass.PointPipeline[i].BlendState, "ScenePass.PointPipeline.BlendState");
@@ -1365,6 +1405,9 @@ void D3D11RenderDevice::ReleaseSceneBuffers()
 	SceneBuffers.PPHitBufferView.reset();
 	SceneBuffers.DepthBufferView.reset();
 	SceneBuffers.DepthShaderView.reset();
+	SceneBuffers.NormalShaderView.reset();
+	SceneBuffers.NormalBufferView.reset();
+	SceneBuffers.NormalBuffer.reset();
 	for (int i = 0; i < 2; i++)
 	{
 		SceneBuffers.GIBufferShaderView[i].reset();
@@ -1789,15 +1832,15 @@ void D3D11RenderDevice::RunGIPass()
 	// The march: scene colour and depth in, indirect light out, last frame's result as history.
 	{
 		ID3D11RenderTargetView* rtvs[1] = { SceneBuffers.GIBufferView[currentIndex].get() };
-		ID3D11ShaderResourceView* srvs[3] = { SceneBuffers.PPImageShaderView[0].get(), SceneBuffers.DepthShaderView.get(),
-			SceneBuffers.GIBufferShaderView[historyIndex].get() };
+		ID3D11ShaderResourceView* srvs[4] = { SceneBuffers.PPImageShaderView[0].get(), SceneBuffers.DepthShaderView.get(),
+			SceneBuffers.GIBufferShaderView[historyIndex].get(), SceneBuffers.NormalShaderView.get() };
 		Context->OMSetRenderTargets(1, rtvs, nullptr);
 		Context->RSSetViewports(1, &viewport);
 		Context->PSSetShader(marchShader, nullptr, 0);
-		Context->PSSetShaderResources(0, 3, srvs);
+		Context->PSSetShaderResources(0, 4, srvs);
 		Context->Draw(6, 0);
-		ID3D11ShaderResourceView* nullsrvs[3] = { nullptr, nullptr, nullptr };
-		Context->PSSetShaderResources(0, 3, nullsrvs);
+		ID3D11ShaderResourceView* nullsrvs[4] = { nullptr, nullptr, nullptr, nullptr };
+		Context->PSSetShaderResources(0, 4, nullsrvs);
 	}
 
 	// Two separable passes over the gather. The march can only afford a handful of rays per pixel,
@@ -2141,11 +2184,20 @@ void D3D11RenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenClea
 
 	FLOAT color[4] = { ScreenClear.x, ScreenClear.y, ScreenClear.z, ScreenClear.w };
 	FLOAT zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-	ID3D11RenderTargetView* views[2] = { SceneBuffers.ColorBufferView, SceneBuffers.HitBufferView };
+	ID3D11RenderTargetView* views[3] = { SceneBuffers.ColorBufferView, SceneBuffers.HitBufferView, SceneBuffers.NormalBufferView };
 	Context->ClearRenderTargetView(SceneBuffers.ColorBufferView, color);
 	Context->ClearRenderTargetView(SceneBuffers.HitBufferView, zero);
+	int targetCount = 2;
+	// Bound only when the gather will read it: the shader writes SV_Target2 either way, and an
+	// unbound target costs nothing.
+	if (PackGI && SceneBuffers.NormalBufferView)
+	{
+		FLOAT flat[4] = { 0.5f, 0.5f, 0.5f, 1.0f };
+		Context->ClearRenderTargetView(SceneBuffers.NormalBufferView, flat);
+		targetCount = 3;
+	}
 	Context->ClearDepthStencilView(SceneBuffers.DepthBufferView, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
-	Context->OMSetRenderTargets(2, views, SceneBuffers.DepthBufferView);
+	Context->OMSetRenderTargets(targetCount, views, SceneBuffers.DepthBufferView);
 
 	UINT stride = sizeof(D3D11SceneVertex);
 	UINT offset = 0;

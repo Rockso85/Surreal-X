@@ -298,6 +298,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			{
 				float4 outColor : SV_Target0;
 				uint outHitIndex : SV_Target1;
+				float4 outNormal : SV_Target2;	// view space surface normal, encoded
 				#if defined(DEPTHCLEAR)
 				float outDepth : SV_Depth;
 				#endif
@@ -650,6 +651,13 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				output.outColor = clamp(output.outColor, 0.0, 1.0);
 
 				output.outHitIndex = input.hitIndex;
+				// The geometric normal, before any bump or relief detail: that is what a bounce ray
+				// needs, and bump noise in it would show up as grain in the gather. Guarded, because
+				// a zero normal normalised is a NaN, and a NaN in this buffer poisons every ray that
+				// samples it.
+				float normalLength = length(input.viewNormal);
+				float3 surfaceNormal = normalLength > 1e-4 ? input.viewNormal / normalLength : float3(0.0, 0.0, -1.0);
+				output.outNormal = float4(surfaceNormal * 0.5 + 0.5, 1.0);
 				return output;
 			}
 		)";
@@ -722,6 +730,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			#endif
 
 			Texture2D<float4> texHistory;
+			Texture2D<float4> texNormal;
 
 			float sampleDepth(float2 uv)
 			{
@@ -770,6 +779,14 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				return min(c / 6.0, float3(1.0, 1.0, 1.0));
 			}
 
+			float3 sampleNormal(float2 uv)
+			{
+				int2 p = clamp(int2(uv * Screen.zw), int2(0, 0), int2(Screen.zw) - 1);
+				float3 n = texNormal.Load(int3(p, 0)).xyz * 2.0 - 1.0;
+				float len = length(n);
+				return len > 1e-4 ? n / len : float3(0.0, 0.0, -1.0);
+			}
+
 			Output main(Input input)
 			{
 				Output output;
@@ -800,7 +817,9 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					return output;
 				}
 
-				float3 n = normalAt(uv, pos, texel);
+				// Straight from the surface pass. A normal fitted from four depth taps is wrong at
+				// every curved edge, and wrong normals are exactly what made this noisy.
+				float3 n = sampleNormal(uv);
 				float3 tangent = normalize(abs(n.z) < 0.9 ? cross(n, float3(0.0, 0.0, 1.0)) : cross(n, float3(1.0, 0.0, 0.0)));
 				float3 bitangent = cross(n, tangent);
 
@@ -860,7 +879,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 						if (difference > 0.0 && difference < thickness && lateral < thickness * 2.0)
 						{
-							float3 hitNormal = normalAt(huv, hp, texel);
+							float3 hitNormal = sampleNormal(huv);
 							// Two cosines: how far the hit surface faces the ray, and how far the
 							// receiving surface faces the ray. Single power falloff, because squaring
 							// it left the term too dim to see once the divisor stopped inflating it.

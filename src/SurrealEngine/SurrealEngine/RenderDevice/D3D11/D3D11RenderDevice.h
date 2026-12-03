@@ -186,6 +186,11 @@ public:
 		ComPtr<ID3D11ShaderResourceView> GIBufferShaderView[2];
 		int GIBufferIndex = 0;
 		ComPtr<ID3D11ShaderResourceView> DepthShaderView;
+		// View space surface normal of the scene pass, so the GI gather does not have to guess one
+		// from depth derivatives. Only bound while global illumination is on.
+		ComPtr<ID3D11Texture2D> NormalBuffer;
+		ComPtr<ID3D11RenderTargetView> NormalBufferView;
+		ComPtr<ID3D11ShaderResourceView> NormalShaderView;
 		int GIBufferSizeX = 0;
 		int GIBufferSizeY = 0;
 		ComPtr<ID3D11ShaderResourceView> PPImageShaderView[2];
