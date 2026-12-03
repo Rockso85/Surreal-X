@@ -802,6 +802,15 @@ The `centroidView.z <= 0` early-out was also removed in 1.1.15. It encoded an as
 way the view matrix points; if wrong it would silently refuse every surface, and it only ever saved
 work on geometry the rasterizer culls anyway.
 
+1.1.15 then tore the level apart: long stretched triangles spanning the room, texture smeared along
+them. The vertex writes used `vptr + base + offset`, but `vptr` is already `SceneVertices + vpos` and
+`base` counts `vpos` again, so every vertex of every surface after the first in a ring buffer landed
+`vpos` entries past the indices that referenced it - on stale vertices, and near the end of the buffer
+past its end. `base` is the absolute number only for the index values. 1.1.16 addresses vertices
+relative to `vptr`, which is what the plain path always did. The lesson is the same one the
+tessellation work kept teaching: geometry that is off by one vertex index looks like a rendering
+failure and tells you nothing about where the arithmetic went wrong.
+
 Accounting and limits:
 
 - `PackSubdivisionBudget` (32768 vertices per frame, ini `GeometryReliefBudget`) is checked before

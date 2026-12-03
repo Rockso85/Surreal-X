@@ -2555,7 +2555,11 @@ bool D3D11RenderDevice::DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& inf
 				point.y += planeNormal.y * displacement;
 				point.z += planeNormal.z * displacement;
 
-				D3D11SceneVertex* vertex = vptr + base + (uint32_t)(rowStart + i);
+				// vptr already points at this surface's reserved slot and base counts vpos, so a
+				// vertex must be addressed relative to vptr. base is for the absolute index
+				// values below only - adding it here wrote every vertex vpos entries past its
+				// own indices, which is what tore the level apart in 1.1.15.
+				D3D11SceneVertex* vertex = vptr + (uint32_t)(t * verticesPerTriangle + rowStart + i);
 				WriteSurfaceVertex(vertex, point, mapping, flags, color);
 				vertex->Normal = planeNormal;
 			}
