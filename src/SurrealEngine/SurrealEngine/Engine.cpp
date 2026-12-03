@@ -211,8 +211,8 @@ void Engine::Run()
 	// Per-light shadows in live lighting. Its own switch: turning it off leaves the lighting alone,
 	// which is what tells a shadow artefact apart from a lighting one.
 	consoleShadows = IniBool("SurrealConsole", "Shadows", true);
-	consoleGlobalIllumination = atoi(packages->GetIniValue("user", "SurrealConsole", "GlobalIllumination", "0").c_str());
-	consoleGlobalIllumination = std::clamp(consoleGlobalIllumination, 0, 2);
+	// Forced off regardless of what an old ini says. See the settings page for the measurement.
+	consoleGlobalIllumination = 0;
 	consoleRelief = atoi(packages->GetIniValue("user", "SurrealConsole", "ReliefIntensity", "50").c_str()) * 0.01f;
 	if (!(consoleRelief >= 0.0f && consoleRelief <= 1.0f))
 		consoleRelief = 0.5f;
@@ -2694,9 +2694,11 @@ void Engine::BuildConsoleOverlayPage()
 		addItem("Shadows: " + (consoleShadows ? std::string("On") : std::string("Off")), 14);
 		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 15);
 		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 16);
-		// Screen-space indirect light: bounce colour gathered from the depth buffer, added over the
-		// baked lightmaps. Costs a half resolution ray march, so it is off by default.
-		addItem("Global illumination: " + GILabel(consoleGlobalIllumination), 17);
+		// No global illumination row. The screen space gather was measured on the target console at
+		// 0.3 percent of the screen lit: a visible surface's hemisphere points at the camera, so its
+		// rays leave through the empty air in front of the viewer and die at the near plane. What did
+		// reach the image flickered over the HUD. The pass and its setting are kept in the code but
+		// there is nothing to switch on until light exists in world space rather than in the frame.
 		addItem("Back", 18);
 	}
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save)

@@ -1612,3 +1612,28 @@ Two changes:
 - The readback also reports the normal buffer: how many sampled pixels hold a sane normal, and the
   mean length. A zero valid count means the surface pass is not writing the target at all, which is
   the next thing to fix and is a binding problem rather than a shading one.
+
+## Global illumination withdrawn, with the measurement that justifies it (1.1.61)
+
+Two builds of instrumentation finally produced a number that settles the argument:
+
+    GI: frame 1 peak 0.1527 mean 0.0001, 41 of 32400 samples lit
+    GI: normal buffer 8160 of 8160 valid, mean length 1.000
+
+The normal buffer was perfect, so the normals were never the problem. The problem is that the gather
+lights 0.3 percent of the screen. That is geometric, not a bug: a visible surface's hemisphere faces
+the camera, so most of its rays travel through the empty air in front of the viewer and leave the
+frustum or cross the near plane before reaching anything. Only grazing rays find the geometry that is
+actually delivering light, and twelve rays of which two are grazing is not enough to light a room.
+
+Everything before this was me tuning a term that was almost entirely absent. The amplification bug in
+the early builds made it look present; once that was fixed, the truth was 0.3 percent.
+
+The row is gone from the settings page and the level is forced to zero, so the pass cannot be
+switched on and cannot flicker the HUD. The shaders, the buffers, the normal target and the
+reprojection code all stay in the tree.
+
+What would actually work here is light stored in world space: a coarse 3D irradiance grid built at
+level load from the static lights and the static geometry, sampled per pixel. It cannot move with the
+camera because it does not live in the frame, and it cannot flicker because it is not recomputed per
+frame. That is the next thing to build if this is picked up again.
