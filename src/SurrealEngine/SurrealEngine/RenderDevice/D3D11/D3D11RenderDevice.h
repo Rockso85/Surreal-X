@@ -514,7 +514,6 @@ private:
 	int SurfaceLogs = 0;	// per map budget for the surface log
 	int CentreLogs = 0;	// per map budget for what the crosshair looks at
 	std::string CentreLastName;
-	vec4 DefaultTextureTint = vec4(1.0f, 0.0f, 1.0f, 1.0f);
 	int ShadowLightBeingBaked = -1;
 	std::vector<vec3> ShadowCasterPoints;
 

@@ -2577,13 +2577,6 @@ void D3D11RenderDevice::SetHitLocation()
 
 D3D11CachedTexture* D3D11RenderDevice::GetPackTexture(TextureInfo* base, bool bump)
 {
-	// Every normal and height map path is switched off while the pale floor is being narrowed down.
-	// One switch beats four interacting flags: with this returning the dummy texture the shader gets
-	// no bump map and no height map, so no relief, parallax or pack shading can run at all.
-	constexpr bool PackMapsEnabled = false;
-	if (!PackMapsEnabled)
-		return nulltex;
-
 	if (bump ? !PackNormalMaps : !PackHeightMaps)
 		return nulltex;
 
