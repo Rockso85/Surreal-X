@@ -2763,7 +2763,10 @@ void Engine::OpenConsoleOverlay()
 	// Dim the level behind the menu: the scene is what the text has to read against, and a bright
 	// one swallows plain text. Only level geometry is scaled, so the menu keeps full brightness.
 	if (window && window->GetRenderDevice())
+	{
 		window->GetRenderDevice()->WorldDim = 0.45f;
+		window->GetRenderDevice()->CanvasDim = 0.45f;
+	}
 	LogMessage("Console menu: overlay opened");
 }
 
@@ -3116,7 +3119,10 @@ void Engine::CloseConsoleOverlay()
 {
 	consoleOverlayVisible = false;
 	if (window && window->GetRenderDevice())
+	{
 		window->GetRenderDevice()->WorldDim = 1.0f;
+		window->GetRenderDevice()->CanvasDim = 1.0f;
+	}
 	if (LevelInfo)
 		LevelInfo->Pauser() = consoleMenuPauser;
 	SetPause(consoleMenuWasPaused);
@@ -3136,6 +3142,14 @@ void Engine::DrawConsoleMenuOverlay(RenderSubsystem& render)
 	UFont* font = canvas ? canvas->SmallFont() : nullptr;
 	if (!font)
 		return;
+
+	// Everything else is dimmed while the menu is up; the menu itself is the exception.
+	float savedCanvasDim = 1.0f;
+	if (render.Device)
+	{
+		savedCanvasDim = render.Device->CanvasDim;
+		render.Device->CanvasDim = 1.0f;
+	}
 
 	auto text = [&](const std::string& s, const vec4& color, float x, float y)
 	{
@@ -3201,6 +3215,9 @@ void Engine::DrawConsoleMenuOverlay(RenderSubsystem& render)
 		hint += "   " + std::to_string(first + 1) + "-" + std::to_string(last) + " of " + std::to_string(count);
 	text(hint, vec4(0.0f, 0.0f, 0.0f, 1.0f), 82.0f, hintY + 2.0f);
 	text(hint, vec4(0.75f, 0.75f, 0.75f, 1.0f), 80.0f, hintY);
+
+	if (render.Device)
+		render.Device->CanvasDim = savedCanvasDim;
 }
 #endif
 

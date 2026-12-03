@@ -3552,9 +3552,10 @@ void D3D11RenderDevice::DrawTile(TextureInfo& Info, float X, float Y, float XL, 
 		}
 		else
 		{
-			r = Color.x;
-			g = Color.y;
-			b = Color.z;
+			// The console menu dims the 2D layer with the world, then resets this to draw itself.
+			r = Color.x * CanvasDim;
+			g = Color.y * CanvasDim;
+			b = Color.z * CanvasDim;
 		}
 		a = 1.0f;
 

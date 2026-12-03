@@ -1804,3 +1804,13 @@ Save, load and quit now ask first. Each opens a confirm page with Cancel selecte
 pad button still held from the previous page lands on the harmless choice. Saving names the slot
 and, when it already holds a map, says it is overwriting it. Loading warns that unsaved progress is
 lost. B on that page is the same answer as Cancel and returns to the page that asked.
+
+## Everything but the menu dims (1.1.77)
+
+1.1.76 dimmed level geometry only, which left the weapon, pawns and HUD at full brightness over a
+darker world. The 2D layer now takes the same 45 percent scale: the canvas tile path that draws the
+HUD, the crosshair and messages multiplies its colour like the geometry does. The menu turns that
+scale back to 1.0 for its own text and restores it after, so it is the one thing drawn undimmed.
+
+Two knobs, both in RenderDevice: WorldDim for geometry, CanvasDim for the canvas. The engine sets
+both when the overlay opens and clears both when it closes.
