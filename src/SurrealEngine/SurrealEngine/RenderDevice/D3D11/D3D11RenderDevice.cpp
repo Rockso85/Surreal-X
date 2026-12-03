@@ -1870,9 +1870,15 @@ void D3D11RenderDevice::RunGIPass()
 
 	// One shot readback of the half resolution result: "the image did not change" has to be
 	// distinguishable from "the term is zero" without guessing.
-	if (GIDebugPending && SceneBuffers.GIBuffer[currentIndex])
+	if (GIDebugPending)
 	{
 		GIDebugPending = false;
+		GIDebugRemaining = 8;
+	}
+
+	if (GIDebugRemaining > 0 && SceneBuffers.GIBuffer[currentIndex])
+	{
+		GIDebugRemaining--;
 		D3D11_TEXTURE2D_DESC desc = {};
 		SceneBuffers.GIBuffer[currentIndex]->GetDesc(&desc);
 		if (!GIDebugStaging)
@@ -1923,8 +1929,8 @@ void D3D11RenderDevice::RunGIPass()
 				}
 				Context->Unmap(GIDebugStaging, 0);
 				char stats[200];
-				snprintf(stats, sizeof(stats), "GI: buffer peak %.4f mean %.4f, %d of %d samples lit", peak,
-					counted > 0 ? (float)(total / counted) : 0.0f, lit, counted);
+				snprintf(stats, sizeof(stats), "GI: frame %d peak %.4f mean %.4f, %d of %d samples lit",
+					8 - GIDebugRemaining, peak, counted > 0 ? (float)(total / counted) : 0.0f, lit, counted);
 				LogMessage(stats);
 			}
 		}

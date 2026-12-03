@@ -1578,3 +1578,18 @@ targets, so the surface normal rides along as a third rather than costing anothe
 Still to do for the full pipeline: a mip chain of scene colour so distant hits sample a blurred
 level instead of a texture (this is what stops the reflection look), and a velocity buffer so history
 can be reused without ghosting.
+
+## Measure before fixing (1.1.59)
+
+"Hud flicker" with the gather on has two candidate causes that look identical: the term itself
+varying from frame to frame, or the frame changing under it. One sample of the buffer cannot tell
+them apart, so the readback now logs eight consecutive frames from the moment the setting is
+enabled:
+
+    GI: frame 1 peak ... mean ... , n of m samples lit
+    ...
+
+If peak and mean move between frames with a static camera, the gather is unstable. If they are
+identical, the gather is steady and the flicker is coming from somewhere else in the frame.
+
+No visual change in this build on purpose: it is one launch and one log line away from knowing.

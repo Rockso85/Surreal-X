@@ -447,6 +447,9 @@ private:
 	// A silent gather and a dim one look the same on screen, so the first frame after enabling
 	// reads the half resolution buffer back and reports what is actually in it.
 	bool GIDebugPending = true;
+	// Eight consecutive frames are read back, not one: a term that flickers and a term that is
+	// steady look identical in a single sample.
+	int GIDebugRemaining = 0;
 	ComPtr<ID3D11Texture2D> GIDebugStaging;
 	uint8_t SavedAntialiasMode = 2;
 	float RProjZ = 0.0f;
