@@ -1399,3 +1399,24 @@ previous numbers were chosen against a term that was being amplified.
 This is a bounce approximation, not a ray traced one: it will not produce light travelling around a
 corner it cannot see, and it is still screen anchored. It is, however, stable, which is what a
 lighting term has to be before it can be judged.
+
+## Stage one of the real pipeline: hemisphere rays (1.1.50)
+
+The disc gather ghosted because it *is* the image, sampled at fixed offsets: every bright feature
+reappeared shifted, and the whole term lived in screen space, so it travelled with the camera.
+
+The gather now fires twelve hemisphere rays per pixel on a golden angle spiral and marches them
+against the depth buffer, sampling the colour at the point each ray actually hits. Two properties
+follow from that and only that:
+
+- A hit is a world point on real geometry, so the term stays on the surface as the view moves. It is
+  still sampled from the screen, but it is no longer a copy of the neighbourhood.
+- The direction set is identical for every pixel, so there is no per pixel randomness to break up
+  into grain.
+
+Details that matter: the hit tolerance is the gap the ray just crossed (`t - previous`) so thin
+geometry cannot be stepped through; the hit surface's normal is fitted from depth and the contribution
+weighted by how far it faces the ray; the divisor is the ray count, never the accumulated weight.
+
+Budget is deliberate: twelve rays of six steps is about seventy depth loads per half resolution
+pixel. Temporal accumulation is stage two and is where the remaining roughness goes.

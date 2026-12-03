@@ -1655,10 +1655,9 @@ void D3D11RenderDevice::RunGIPass()
 	D3D11GIPushConstants pushconstants = {};
 	pushconstants.ViewToClip = CurrentFrame->Projection;
 	pushconstants.ProjParams = vec4(1.0f, 32768.0f, RProjZ, Aspect);
-	// y = how far a sample may be in view units, z = the disc it is drawn from in screen texels.
-	// The disc is a fifth of the width, which gathers the walls and floor around a corner
-	// without reaching across the room.
-	pushconstants.GIParams = vec4(GIStrength, 128.0f, 96.0f, (float)GIFrameCounter);
+	// y = ray length in view units, z = steps per ray. Twelve rays of six steps is the budget:
+	// short enough to survive this GPU, long enough to reach the wall opposite a corner.
+	pushconstants.GIParams = vec4(GIStrength, 256.0f, 6.0f, (float)GIFrameCounter);
 	pushconstants.Screen = vec4((float)SceneBuffers.GIBufferSizeX, (float)SceneBuffers.GIBufferSizeY,
 		(float)SceneBuffers.Width, (float)SceneBuffers.Height);
 	GIFrameCounter++;

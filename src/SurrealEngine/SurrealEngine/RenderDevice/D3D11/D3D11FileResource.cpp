@@ -708,8 +708,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 			Texture2D tex;
 
-			// The scene renders multisampled, so depth arrives as a Texture2DMS view that has to be
-			// fetched by pixel coordinate and sample index. There is no depth resolve in D3D11.
 			#if defined(GI_MSAA)
 			Texture2DMS<float> texDepth;
 			#else
@@ -719,31 +717,34 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			float sampleDepth(float2 uv)
 			{
 				int2 p = clamp(int2(uv * Screen.zw), int2(0, 0), int2(Screen.zw) - 1);
-			#if defined(GI_MSAA)
+				#if defined(GI_MSAA)
 				return texDepth.Load(p, 0);
-			#else
+				#else
 				return texDepth.Load(int3(p, 0));
-			#endif
+				#endif
 			}
 
-			// The projection is a left handed frustum with z in 0..1, so view depth is recovered
-			// straight from the stored value; no inverse matrix is needed and none exists here.
+			// Left handed frustum, z in 0..1: view depth comes straight out of the stored value.
 			float3 viewPosFromDepth(float2 uv, float d)
 			{
 				float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
 				float z = ProjParams.x / max(1.0 - d * ((ProjParams.y - ProjParams.x) / ProjParams.y), 1e-6);
-				// The frustum is x = +-tan(fov/2), y = +-tan(fov/2) * aspect, and aspect here is FY/FX,
-				// so it belongs on y. It used to sit on x, which skews every reconstructed position by
-				// the screen ratio: rays march through the wrong part of the scene and the gather
-				// samples whatever happens to project there.
+				// The frustum is x = +-tan(fov/2), y = +-tan(fov/2) * aspect (aspect here is FY/FX).
 				return float3(ndc.x * z * ProjParams.z, ndc.y * z * ProjParams.z * ProjParams.w, z);
 			}
 
-			// Interleaved gradient noise: cheap, stable, and it does not shimmer because it does
-			// not change unless the pixel does.
-			float hash(float2 p)
+			// Normal of the surface at a pixel, fitted from the reconstructed plane either side of it,
+			// and turned to face the eye.
+			float3 normalAt(float2 uv, float3 pos, float2 texel)
 			{
-				return frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));
+				float3 posR = viewPosFromDepth(uv + float2(texel.x, 0.0), sampleDepth(uv + float2(texel.x, 0.0)));
+				float3 posU = viewPosFromDepth(uv + float2(0.0, texel.y), sampleDepth(uv + float2(0.0, texel.y)));
+				float3 n = cross(posR - pos, posU - pos);
+				float len = length(n);
+				if (len < 1e-8)
+					return float3(0.0, 0.0, -1.0);
+				n /= len;
+				return dot(n, -pos) < 0.0 ? -n : n;
 			}
 
 			Output main(Input input)
@@ -760,85 +761,95 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				}
 
 				float3 pos = viewPosFromDepth(uv, depth);
-
-				// View depth of the four neighbours. A surface whose neighbours are far in front or
-				// behind is a silhouette, where the reconstructed normal means nothing.
 				float2 texel = 1.0 / Screen.zw;
+
+				// A silhouette has no usable normal, and rays fired from one land on whatever is
+				// behind the object, changing every time the camera moves. Contribute nothing.
+				float spread = 0.0;
 				float zRight = viewPosFromDepth(uv + float2(texel.x, 0.0), sampleDepth(uv + float2(texel.x, 0.0))).z;
 				float zLeft = viewPosFromDepth(uv - float2(texel.x, 0.0), sampleDepth(uv - float2(texel.x, 0.0))).z;
 				float zDown = viewPosFromDepth(uv + float2(0.0, texel.y), sampleDepth(uv + float2(0.0, texel.y))).z;
 				float zUp = viewPosFromDepth(uv - float2(0.0, texel.y), sampleDepth(uv - float2(0.0, texel.y))).z;
-				float neighbourSpread = max(max(abs(zRight - pos.z), abs(zLeft - pos.z)),
-					max(abs(zDown - pos.z), abs(zUp - pos.z)));
-				if (neighbourSpread > max(pos.z * 0.08, 4.0))
+				spread = max(max(abs(zRight - pos.z), abs(zLeft - pos.z)), max(abs(zDown - pos.z), abs(zUp - pos.z)));
+				if (spread > max(pos.z * 0.08, 4.0))
 				{
 					output.outColor = float4(0.0, 0.0, 0.0, 1.0);
 					return output;
 				}
 
-				// Polygon normal from the reconstructed surface, facing the eye.
-				float3 n = cross(ddx(pos), ddy(pos));
-				float nlen = length(n);
-				n = nlen > 1e-8 ? n / nlen : float3(0.0, 0.0, -1.0);
-				if (dot(n, normalize(-pos)) < 0.0)
-					n = -n;
-
+				float3 n = normalAt(uv, pos, texel);
 				float3 tangent = normalize(abs(n.z) < 0.9 ? cross(n, float3(0.0, 0.0, 1.0)) : cross(n, float3(1.0, 0.0, 0.0)));
 				float3 bitangent = cross(n, tangent);
 
-				// Sample the nearby lit surfaces directly instead of marching random rays. Random
-				// directions are what made this grain: eight rays give eight different colours per
-				// pixel, and dividing by the sum of their attenuations amplified whichever pixels
-				// happened to hit a distant wall. A fixed set of disc offsets has no randomness at
-				// all, so neighbouring pixels sample almost the same surfaces and the result varies
-				// smoothly - which is all a bounce term needs to be.
 				float radius = max(GIParams.y, 1.0);
-				float discPixels = max(GIParams.z, 1.0);
+				int steps = (int)max(GIParams.z, 1.0);
 
+				// Hemisphere rays, not a picture of the screen. Every pixel uses the same golden angle
+				// spiral, so there is no per pixel randomness to break up into grain, and a hit is a
+				// real point on real geometry: it does not slide when the camera turns.
+				const int rays = 12;
 				float3 indirect = float3(0.0, 0.0, 0.0);
-				float weightSum = 0.0;
 
-				const int samples = 16;
-				for (int i = 0; i < samples; i++)
+				for (int i = 0; i < rays; i++)
 				{
-					// Golden angle spiral: even coverage of the disc, and identical for every pixel.
+					float ring = sqrt(((float)i + 0.5) / (float)rays);
 					float angle = (float)i * 2.39996323;
-					float ring = sqrt(((float)i + 0.5) / (float)samples);
-					float2 suv = uv + float2(cos(angle), sin(angle)) * (ring * discPixels * texel);
+					float3 dir = normalize(tangent * (ring * cos(angle)) + bitangent * (ring * sin(angle)) +
+						n * sqrt(max(1.0 - ring * ring, 0.0)));
 
-					if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0)
-						continue;
+					float previous = 0.0;
+					for (int s = 1; s <= steps; s++)
+					{
+						// Quadratic spacing: dense where the ray leaves the surface, sparse far away.
+						float span = (float)s / (float)steps;
+						float t = radius * span * span;
+						float3 p = pos + dir * t;
 
-					float sd = sampleDepth(suv);
-					if (sd >= 0.9999)
-						continue;
+						float4 clip = mul(ViewToClip, float4(p, 1.0));
+						if (clip.w <= 0.0)
+							break;
 
-					float3 sp = viewPosFromDepth(suv, sd);
-					float3 delta = sp - pos;
-					float dist = length(delta);
-					if (dist < 1.0 || dist > radius)
-						continue;
+						float2 huv = float2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
+						if (huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0)
+							break;
 
-					// Cosine of the angle between the surface normal and the direction of the sample:
-					// a surface facing away from us contributes nothing, the same way a wall cannot
-					// light the back of a crate.
-					float cosine = saturate(dot(n, delta / dist));
-					if (cosine <= 0.0)
-						continue;
+						float hd = sampleDepth(huv);
+						if (hd >= 0.9999)
+						{
+							previous = t;
+							continue;
+						}
 
-					float falloff = 1.0 - dist / radius;
-					float w = cosine * falloff * falloff;
-					indirect += min(tex.SampleLevel(samplerTex, suv, 0).rgb, float3(1.0, 1.0, 1.0)) * w;
-					weightSum += w;
+						float3 hp = viewPosFromDepth(huv, hd);
+						float difference = hp.z - p.z;
+						// The tolerance has to cover the gap the ray just crossed, or thin geometry is
+						// stepped straight through and the hit depends on where the camera put it.
+						float thickness = max(t - previous, 6.0);
+
+						if (difference > 0.0 && difference < thickness)
+						{
+							float3 hitNormal = normalAt(huv, hp, texel);
+							// Only the part of the hit surface turned towards the ray can bounce light
+							// back along it.
+							float facing = saturate(dot(hitNormal, -dir));
+							float atten = saturate(1.0 - t / radius);
+							indirect += min(tex.SampleLevel(samplerTex, huv, 0).rgb, float3(1.0, 1.0, 1.0)) *
+								(facing * atten * atten);
+							break;
+						}
+
+						if (difference < -thickness)
+							break;
+
+						previous = t;
+					}
 				}
 
-				// Divide by the weight actually accumulated, in the same units it was accumulated.
-				// Dividing by a small accumulated weight is how a pixel with one grazing sample came
-				// out as bright as a pixel with sixteen - the speckle. Confidence fades the term out
-				// instead of scaling it up.
-				float3 gi = weightSum > 0.0 ? indirect / weightSum : float3(0.0, 0.0, 0.0);
-				gi *= saturate(weightSum * 6.0);
-				output.outColor = float4(saturate(gi), 1.0);
+				// Fixed divisor. Dividing by the weight that happened to be accumulated is what made
+				// earlier builds sparkle: a pixel with one distant hit was multiplied up to the
+				// brightness of a pixel with twelve good ones.
+				float3 gi = saturate(indirect / (float)rays);
+				output.outColor = float4(gi, 1.0);
 				return output;
 			}
 		)";
