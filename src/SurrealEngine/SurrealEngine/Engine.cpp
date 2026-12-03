@@ -3392,6 +3392,7 @@ void Engine::BakeLevelShadows(RenderDevice* device)
 
 	// Strongest lights first: the renderer keeps a fixed number of cubes, and the ones that
 	// matter are the lamps that actually light a room.
+	int totalCasters = 0;
 	std::vector<std::pair<float, UActor*>> candidates;
 	candidates.reserve(Level->Actors.size());
 	for (UActor* actor : Level->Actors)
@@ -3416,12 +3417,13 @@ void Engine::BakeLevelShadows(RenderDevice* device)
 		CollectShadowCasters(device, location, radius);
 		device->EndShadowLight();
 
+		totalCasters += ShadowCasterCount;
 		ShadowLightActors[ShadowBakedLightCount] = actor;
 		ShadowLightLocations[ShadowBakedLightCount] = location;
 		ShadowBakedLightCount++;
 	}
 
-	LogMessage("Shadows: baked depth cubes for " + std::to_string(ShadowBakedLightCount) + " of " + std::to_string(candidates.size()) + " lights");
+	LogMessage("Shadows: baked depth cubes for " + std::to_string(ShadowBakedLightCount) + " of " + std::to_string(candidates.size()) + " lights, " + std::to_string(totalCasters) + " polygons");
 }
 
 void Engine::CollectShadowCasters(RenderDevice* device, const vec3& location, float radius)
@@ -3431,6 +3433,7 @@ void Engine::CollectShadowCasters(RenderDevice* device, const vec3& location, fl
 	// rather than dragging a stale cube around.
 	UModel* model = Level->Model;
 	float radiusSqr = radius * radius;
+	ShadowCasterCount = 0;
 	for (BspNode& node : model->Nodes)
 	{
 		if (node.RenderBound < 0 || node.VertPool < 0 || node.NumVertices < 3)
@@ -3454,6 +3457,7 @@ void Engine::CollectShadowCasters(RenderDevice* device, const vec3& location, fl
 		for (int j = 0; j < numverts; j++)
 			points[j] = model->Points[verts[j].Vertex];
 		device->AddShadowCaster(points, numverts);
+		ShadowCasterCount++;
 	}
 }
 

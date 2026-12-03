@@ -939,3 +939,20 @@ D3D11RenderDevice". The struct now declares it.
 plus ALPHATEST and DEPTHCLEAR, Shadow.vert) so a shader error is caught on this machine instead of on
 the console: embedded HLSL only compiles when the app starts, which is why the build was clean and the
 app still could not boot.
+
+## Shadow depth encoding (1.1.23)
+
+The bake wrote `(axis - near) * far / ((far - near) * axis)` with `w = axis`, which resolves to
+`1 - near/axis`: at a 1600 unit light radius, two surfaces 200 units apart differ by 0.005 in depth -
+the same size as the bias - so the comparison passed almost everywhere and nothing ever looked
+shadowed. Both ends now use linear depth, `(axis - near) / (far - near)`, so a unit of distance is
+1/1600 of the range. The bias is a flat 0.0020 (about 3 world units at that radius).
+
+The atlas was also never cleared: a new D3D11 texture holds undefined data, so a light whose cube was
+never rendered into compared against garbage - typically reading as "in shadow" over its whole face.
+All 192 slices are cleared to the far plane when the atlas is created, so an unrendered slice means
+"nothing occludes" instead of noise.
+
+The bake now also logs how many polygons went into all the cubes together
+("Shadows: baked depth cubes for N of M lights, P polygons"), which distinguishes a bake that finds no
+geometry from one whose maps are fine.

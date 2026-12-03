@@ -247,6 +247,7 @@ public:
 	UActor* ShadowLightActors[32] = {};
 	vec3 ShadowLightLocations[32] = {};
 	int ShadowBakedLightCount = 0;
+	int ShadowCasterCount = 0;
 	void BakeLevelShadows(RenderDevice* device);
 	void CollectShadowCasters(RenderDevice* device, const vec3& location, float radius);
 	float consoleRelief = 0.5f;

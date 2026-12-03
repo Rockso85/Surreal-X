@@ -34,7 +34,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float farZ = ShadowRight.w;
 
 				Output output;
-				output.pos = float4(x, y, (axis - nearZ) * farZ / max(farZ - nearZ, 0.0001), axis);
+				output.pos = float4(x, y, axis - nearZ, max(farZ - nearZ, 0.0001));
 				return output;
 			}
 		)";
@@ -576,10 +576,11 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 							float farZ = max(PackShadowWorld[i].w, 8.0);
 							float axis = max(dot(toShadow, faceDirection), 0.01);
-							float reference = saturate((axis - 1.0) * farZ / ((farZ - 1.0) * axis));
+							// Linear in distance from the light, matching the depth the bake writes.
+							float reference = saturate((axis - 1.0) / max(farZ - 1.0, 0.001));
 							float2 uv = float2(0.5 + 0.5 * dot(toShadow, faceRight) / axis, 0.5 - 0.5 * dot(toShadow, faceUp) / axis);
 							float slice = PackShadow[i].x + (float)face;
-							float bias = 0.0015 + 0.0040 * (1.0 - saturate(axis / farZ));
+							float bias = 0.0020;
 
 							float total = 0.0;
 							for (int tap = 0; tap < 4; tap++)

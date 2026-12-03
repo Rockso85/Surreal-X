@@ -3489,6 +3489,11 @@ void D3D11RenderDevice::CreateShadowResources()
 		ThrowIfFailed(result, "CreateDepthStencilView(ShadowFace) failed");
 	}
 
+	// Nothing has been rendered into the atlas yet, and a fresh texture's contents are undefined.
+	// Clear every face to the far plane so an unrendered slice means "no occluder", not garbage.
+	for (int i = 0; i < MaxShadowLights * 6; i++)
+		Context->ClearDepthStencilView(ShadowFaceViews[i], D3D11_CLEAR_DEPTH, 1.0f, 0);
+
 	D3D11_SAMPLER_DESC samplerDesc = {};
 	samplerDesc.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
 	samplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
