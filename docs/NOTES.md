@@ -1759,3 +1759,10 @@ textures looked fine while this one mass stayed pale.
 So the question is why the surface arrives without a material. This build logs surfaces that
 deserialise with a null material, and tints any surface drawn with the placeholder magenta, so the
 polygons involved are obvious in one screenshot rather than inferred from a blob pattern.
+
+## Which way the placeholder is reached (1.1.73)
+
+The level loads with no null surface materials, yet the drawn surface is the placeholder, so the two
+possibilities are now told apart in the log: a surface with no material at all, a surface whose
+material is the engine's DefaultTexture object, and a surface whose material is the level's default.
+Whatever kind it reports decides whether the fault is in loading or in the map data.

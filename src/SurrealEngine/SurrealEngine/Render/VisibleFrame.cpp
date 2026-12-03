@@ -161,7 +161,38 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 		return;
 
 	UModel* model = engine->Level->Model;
+
+	// A node that points outside the surface array would silently draw a surface that never came
+	// from the map - no material, no lightmap, the engine's placeholder texture. Name it instead.
+	static int BadSurfLogs = 0;
+	if ((size_t)node->Surf >= model->Surfaces.size())
+	{
+		if (BadSurfLogs < 8)
+		{
+			BadSurfLogs++;
+			LogMessage("node surface out of range: surf " + std::to_string(node->Surf) + " of " +
+				std::to_string(model->Surfaces.size()) + " nodes " + std::to_string(model->Nodes.size()));
+		}
+		return;
+	}
+
 	const BspSurface& surface = model->Surfaces[node->Surf];
+
+	// Which of the two ways a surface can end up on the placeholder it actually is: no material at
+	// all, the engine's placeholder object as its material, or some other texture that fails.
+	static int NoMaterialLogs = 0;
+	if (NoMaterialLogs < 12 && (!surface.Material || surface.Material == engine->DefaultTexture ||
+		surface.Material == engine->LevelInfo->DefaultTexture()))
+	{
+		NoMaterialLogs++;
+		LogMessage(std::string("placeholder surface: surf ") + std::to_string(node->Surf) +
+			" of " + std::to_string(model->Surfaces.size()) +
+			" kind " + (!surface.Material ? "null-material" :
+				(surface.Material == engine->DefaultTexture ? "engine-default" : "level-default")) +
+			" flags " + std::to_string(surface.PolyFlags) +
+			" lightmap " + std::to_string(surface.LightMap) +
+			" textures " + std::to_string(model->Surfaces.size()));
+	}
 
 	int numverts = node->NumVertices;
 	vec3* points = engine->render->GetTempVertexBuffer(numverts);
