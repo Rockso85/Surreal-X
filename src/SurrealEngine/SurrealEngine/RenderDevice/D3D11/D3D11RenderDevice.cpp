@@ -2149,6 +2149,8 @@ void D3D11RenderDevice::CreatePresentPass()
 void D3D11RenderDevice::Flush(bool AllowPrecache)
 {
 	DrawBatches();
+	SurfaceLogs = 0;	// a new map logs its own surfaces
+
 	ClearTextureCache();
 
 	if (AllowPrecache && UsePrecache)
@@ -2784,6 +2786,36 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 	info.heightmap = GetPackTexture(Surface.Texture, false);
 	// The CPU subdivision samples the same map from its decoded mip.
 	info.heighttex = Surface.Texture ? Surface.Texture->Texture : nullptr;
+
+	// What each surface is actually drawn with. A pale surface is either a texture, the lightmap,
+	// the fog map or a macro texture, and these fields say which of them a given texture uses.
+	if (SurfaceLogs < 120 && Surface.Texture && Surface.Texture->Texture)
+	{
+		// Newell normal and area of the polygon in world space, so the floor can be picked out.
+		vec3 n(0.0f, 0.0f, 0.0f);
+		for (uint32_t i = 0; i < Facet.VertexCount; i++)
+		{
+			const vec3& a = Facet.Vertices[i];
+			const vec3& b = Facet.Vertices[(i + 1) % Facet.VertexCount];
+			n.x += (a.y - b.y) * (a.z + b.z);
+			n.y += (a.z - b.z) * (a.x + b.x);
+			n.z += (a.x - b.x) * (a.y + b.y);
+		}
+		float nlength = length(n);
+		if (nlength > 1e-6f)
+		{
+			SurfaceLogs++;
+			LogMessage("surface: " + Surface.Texture->Texture->Name.ToString() +
+				" area " + std::to_string((int)(nlength * 0.5f)) +
+				" up " + ((n.z / nlength) > 0.6f ? "yes" : "no") +
+				" fog " + (info.fogmap != nulltex ? "yes" : "no") +
+				" lmap " + (info.lightmap != nulltex ? "yes" : "no") +
+				" macro " + (info.macrotex != nulltex ? "yes" : "no") +
+				" detail " + (info.detailtex != nulltex ? "yes" : "no") +
+				" bump " + (info.bumpmap != nulltex ? "yes" : "no") +
+				" height " + (info.heightmap != nulltex ? "yes" : "no"));
+		}
+	}
 
 	// Lights arrive in world space and are shaded in view space, where the shader already
 	// builds its normal frame from screen space derivatives.

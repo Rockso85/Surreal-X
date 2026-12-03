@@ -411,7 +411,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				Output output;
 
 				float actorXBlending = (input.flags & 32) != 0 ? 1.5 : 1.0;
-				float oneXBlending = 1.0;	// the bake is full scale; doubling it clipped pale texels to white
+				float oneXBlending = (input.flags & 64) != 0 ? 1.0 : 2.0;
 
 
 				bool hasBump = (input.flags & 128) != 0;

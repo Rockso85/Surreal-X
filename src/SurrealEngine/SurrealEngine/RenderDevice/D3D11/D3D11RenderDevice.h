@@ -510,6 +510,7 @@ private:
 	int ShadowLightCount = 0;
 	bool ShadowDiagnosticDone = false;
 	unsigned long long ShadowSlicesAssigned = 0;
+	int SurfaceLogs = 0;	// per map budget for the surface log
 	int ShadowLightBeingBaked = -1;
 	std::vector<vec3> ShadowCasterPoints;
 

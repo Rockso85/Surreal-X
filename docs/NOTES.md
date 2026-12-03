@@ -1729,3 +1729,14 @@ ship textures are darker, so nothing reaches the clip.
 
 The shader now draws the lightmap at the scale it was baked at, which is the brightness vanilla
 Unreal Gold has. Exposure belongs to the present pass, not to a fabricated multiplier.
+
+## Brightness back, surfaces named (1.1.70)
+
+Removing the lightmap doubling made the game darker than the owner wants, so it is back: the
+grading stays as 1.1.68 and brightness is unchanged. The pale-pebble surface is still unexplained
+and is not the doubling - it looks the same with and without it.
+
+Every complex surface a map draws is now logged with its texture name, area, whether it faces up,
+and which of the lightmap, fog map, macro texture, detail texture, bump and height maps are bound to
+it. The floor rows are what matter: they name the texture under the pale surface and say whether a
+fog map is what is washing it out.
