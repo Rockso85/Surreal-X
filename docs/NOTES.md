@@ -913,3 +913,17 @@ average. Lights without a cube keep `Shadow.x = -1` and no lookup.
 A light that moves more than 8 units is re-baked in place (`BeginShadowLight(location, radius, index)`),
 one per frame, so a mover cannot stall a frame. The atlas is not rebuilt when the mode is switched off;
 turning it off just leaves the cubes alone.
+
+## Shadow lookup space (1.1.21)
+
+1.1.20 sampled the shadow cubes with the direction to the light in **view space**. The cubes are baked
+in world space, so the direction's dominant axis - and therefore which face tile was read - changed
+as the camera turned: shadows swam with the view. The same mistake made `axis` the distance in camera
+space, which is tiny for anything near the player, so `(axis - near) / (axis)` saturated to zero and
+the comparison reported everything as shadowed: the room darkened as you walked into it.
+
+1.1.21 keeps the lighting maths in view space (it is cheaper there) but does the shadow lookup with
+world-space positions: `PackShadowWorld[i]` carries each light's world position and radius, and the
+fragment shader uses `input.objPos`, which is the vertex position before the view transform (world
+space for level geometry). The face basis, the linear depth reference and the atlas slicing are
+unchanged.

@@ -2275,6 +2275,11 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 		vec4 viewPos = SceneConstants.ObjectToView * vec4(Surface.LightLocations[i], 1.0f);
 		info.packlights.Position[i] = vec4(viewPos.x, viewPos.y, viewPos.z, Surface.LightInvRadiusSquared[i]);
 		info.packlights.Color[i] = vec4(Surface.LightColors[i], 1.0f);
+		// The shadow lookup runs in world space, where the cubes were baked: the fragment shader
+		// has the world position and needs the light's world position and radius to compare.
+		float invRadiusSqr = Surface.LightInvRadiusSquared[i];
+		float worldRadius = invRadiusSqr > 0.0f ? 1.0f / std::sqrt(invRadiusSqr) : 1000.0f;
+		info.packlights.ShadowWorld[i] = vec4(Surface.LightLocations[i], worldRadius);
 		// Live lighting reads that light's depth cube from the atlas, when it has one.
 		int shadowIndex = FindShadowLight(Surface.LightLocations[i]);
 		if (shadowIndex >= 0)

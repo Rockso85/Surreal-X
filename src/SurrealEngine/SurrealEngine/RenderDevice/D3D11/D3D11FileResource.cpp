@@ -125,6 +125,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float4 PackLightPos[8];
 					float4 PackLightColor[8];
 					float4 PackShadow[8];
+					float4 PackShadowWorld[8];
 					float4 UvBounds;
 					float4 TessParams;
 				}
@@ -207,6 +208,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float4 PackLightPos[8];
 					float4 PackLightColor[8];
 					float4 PackShadow[8];
+					float4 PackShadowWorld[8];
 					float4 UvBounds;
 					float4 TessParams;
 				}
@@ -322,6 +324,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float4 PackLightPos[8];
 				float4 PackLightColor[8];
 				float4 PackShadow[8];	// x = first shadow slice of this light, negative when none
+				float4 PackShadowWorld[8];	// xyz = light position in world space, w = radius
 			}
 
 			Texture2DArray<float> PackShadowMap : register(t6);
@@ -537,14 +540,17 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 						float shadow = 1.0;
 						if (PackShadow[i].x >= 0.0)
 						{
-							float3 ad = abs(lightVector);
+							// input.objPos is the vertex position before the view transform, which is
+							// world space for level geometry - the same space the cube was baked in.
+							float3 toShadow = PackShadowWorld[i].xyz - input.objPos;
+							float3 ad = abs(toShadow);
 							float3 faceDirection;
 							float3 faceRight;
 							float3 faceUp;
 							int face;
 							if (ad.x >= ad.y && ad.x >= ad.z)
 							{
-								bool positive = lightVector.x > 0.0;
+								bool positive = toShadow.x > 0.0;
 								face = positive ? 0 : 1;
 								faceDirection = float3(positive ? 1.0 : -1.0, 0.0, 0.0);
 								faceRight = float3(0.0, positive ? 1.0 : -1.0, 0.0);
@@ -552,7 +558,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 							}
 							else if (ad.y >= ad.z)
 							{
-								bool positive = lightVector.y > 0.0;
+								bool positive = toShadow.y > 0.0;
 								face = positive ? 2 : 3;
 								faceDirection = float3(0.0, positive ? 1.0 : -1.0, 0.0);
 								faceRight = float3(positive ? -1.0 : 1.0, 0.0, 0.0);
@@ -560,17 +566,17 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 							}
 							else
 							{
-								bool positive = lightVector.z > 0.0;
+								bool positive = toShadow.z > 0.0;
 								face = positive ? 4 : 5;
 								faceDirection = float3(0.0, 0.0, positive ? 1.0 : -1.0);
 								faceRight = float3(1.0, 0.0, 0.0);
 								faceUp = float3(0.0, positive ? 1.0 : -1.0, 0.0);
 							}
 
-							float farZ = max(1.0 / sqrt(max(PackLightPos[i].w, 1e-8)), 8.0);
-							float axis = max(dot(lightVector, faceDirection), 0.01);
+							float farZ = max(PackShadowWorld[i].w, 8.0);
+							float axis = max(dot(toShadow, faceDirection), 0.01);
 							float reference = saturate((axis - 1.0) * farZ / ((farZ - 1.0) * axis));
-							float2 uv = float2(0.5 + 0.5 * dot(lightVector, faceRight) / axis, 0.5 - 0.5 * dot(lightVector, faceUp) / axis);
+							float2 uv = float2(0.5 + 0.5 * dot(toShadow, faceRight) / axis, 0.5 - 0.5 * dot(toShadow, faceUp) / axis);
 							float slice = PackShadow[i].x + (float)face;
 							float bias = 0.0015 + 0.0040 * (1.0 - saturate(axis / farZ));
 

@@ -48,6 +48,8 @@ struct D3D11PackLightBlock
 	vec4 Position[8];	// xyz = light position in view space, w = 1 / radius^2
 	vec4 Color[8];
 	vec4 Shadow[8];		// x = first shadow map slice of this light, negative when it casts none
+	vec4 ShadowWorld[8];	// xyz = light position in world space, w = radius: the shadow lookup
+				// happens in world space, where the cubes were baked
 	vec4 UvBounds;		// xy = min diffuse UV of the surface, zw = max (tessellation edge fade)
 	vec4 Tess;			// x = tessellate this batch, y = max factor, z = height in world units, w = fade distance
 };
