@@ -87,10 +87,19 @@ void UModel::Load(ObjectStream* stream)
 		}
 
 		count = stream->ReadIndex();
+		// Surfaces that arrive without a material are drawn with the engine's placeholder, which
+		// is worth naming: it is not a texture the level meant to use.
+		int NoMaterialSurfaces = 0;
 		for (int i = 0; i < count; i++)
 		{
 			BspSurface surface;
 			surface.Material = stream->ReadObject<UTexture>();
+			if (!surface.Material)
+			{
+				NoMaterialSurfaces++;
+				if (NoMaterialSurfaces < 8)
+					LogMessage("model: surface " + std::to_string(i) + " has no material");
+			}
 			surface.PolyFlags = stream->ReadUInt32();
 			surface.pBase = stream->ReadIndex();
 			surface.vNormal = stream->ReadIndex();

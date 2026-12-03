@@ -2933,6 +2933,10 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 	}
 
 	info.editorcolor = nullptr;
+	// Diagnostic: a surface drawn with the engine's missing-texture placeholder is tinted magenta,
+	// so a polygon that lost its material cannot be mistaken for a texture in a screenshot.
+	if (Surface.Texture && Surface.Texture->Texture && Surface.Texture->Texture->Name == "DefaultTexture")
+		info.editorcolor = &DefaultTextureTint;
 	if (Surface.DetailTexture && Surface.FogMap) info.detailtex = nulltex;
 
 	if (info.fogmap != nulltex)

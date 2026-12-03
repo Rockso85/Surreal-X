@@ -1748,3 +1748,14 @@ override (the pack only ships bump and height files), and every uploaded texture
 dark average. Rather than keep inferring, the renderer now tests the crosshair ray against each
 polygon it draws - BSP surfaces and gouraud polygons - and logs the name, distance, bound maps and
 polyflags of whatever it passes through. That names the surface in the screenshots exactly.
+
+## The pale floor has no material (1.1.72)
+
+The crosshair test named it: `centre: DefaultTexture ... flags 0x80880000`. That is the engine's
+missing-texture placeholder, drawn for BSP surfaces whose material is null - not a texture the level
+means to use. Everything else in the level draws a real texture, which is why the level's own
+textures looked fine while this one mass stayed pale.
+
+So the question is why the surface arrives without a material. This build logs surfaces that
+deserialise with a null material, and tints any surface drawn with the placeholder magenta, so the
+polygons involved are obvious in one screenshot rather than inferred from a blob pattern.
