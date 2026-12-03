@@ -1647,7 +1647,8 @@ void D3D11RenderDevice::RunGIPass()
 	D3D11GIPushConstants pushconstants = {};
 	pushconstants.ViewToClip = CurrentFrame->Projection;
 	pushconstants.ProjParams = vec4(1.0f, 32768.0f, RProjZ, Aspect);
-	pushconstants.GIParams = vec4(GIStrength, 512.0f, 8.0f, (float)GIFrameCounter);
+	// 128 Unreal units is a couple of metres: short bounces rather than distant wall.
+	pushconstants.GIParams = vec4(GIStrength, 128.0f, 10.0f, (float)GIFrameCounter);
 	pushconstants.Screen = vec4((float)SceneBuffers.GIBufferSizeX, (float)SceneBuffers.GIBufferSizeY,
 		(float)SceneBuffers.Width, (float)SceneBuffers.Height);
 	GIFrameCounter++;

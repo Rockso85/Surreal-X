@@ -735,9 +735,11 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				return float3(ndc.x * z * ProjParams.z * ProjParams.w, ndc.y * z * ProjParams.z, z);
 			}
 
-			float hash(float2 p, float f)
+			// Interleaved gradient noise: cheap, stable, and it does not shimmer because it does
+			// not change unless the pixel does.
+			float hash(float2 p)
 			{
-				return frac(sin(dot(p + f, float2(12.9898, 78.233))) * 43758.5453);
+				return frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));
 			}
 
 			Output main(Input input)
@@ -767,8 +769,9 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 				float radius = max(GIParams.y, 1.0);
 				int steps = (int)max(GIParams.z, 1.0);
-				float frame = GIParams.w;
-				float thickness = max(radius * 0.08, 1.0);
+				// Thickness is how much of a depth step still counts as the same surface. It has to
+				// stay small: too large and the first step "hits" whatever happens to be there.
+				float thickness = max(radius * 0.05, 2.0);
 
 				float3 indirect = float3(0.0, 0.0, 0.0);
 				float weight = 0.0;
@@ -776,8 +779,8 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				const int directions = 8;
 				for (int i = 0; i < directions; i++)
 				{
-					float a = (i + hash(uv * Screen.xy, frame)) * (6.2831853 / directions);
-					float r = sqrt(hash(uv.yx * Screen.xy, frame + 7.0));
+					float a = (i + hash(uv * Screen.xy)) * (6.2831853 / directions);
+					float r = sqrt(hash(uv.yx * Screen.xy + 41.0));
 					float3 dir = normalize(tangent * (r * cos(a)) + bitangent * (r * sin(a)) + n * sqrt(max(1.0 - r * r, 0.0)));
 
 					for (int step = 1; step <= steps; step++)
@@ -802,7 +805,9 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 						{
 							// A surface in front of the ray, close enough to be what it would hit.
 							float atten = saturate(1.0 - dist / radius);
-							indirect += tex.SampleLevel(samplerTex, huv, 0).rgb * atten;
+							// Colour arrives after the engine's own tonemapping, so a single bright
+							// texel would otherwise wash the whole gather out.
+							indirect += min(tex.SampleLevel(samplerTex, huv, 0).rgb, float3(1.0, 1.0, 1.0)) * atten;
 							weight += atten;
 							break;
 						}
@@ -814,7 +819,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				}
 
 				float3 gi = weight > 0.0 ? indirect / max(weight, 1e-4) : float3(0.0, 0.0, 0.0);
-				output.outColor = float4(gi, 1.0);
+				output.outColor = float4(min(gi, float3(1.0, 1.0, 1.0)), 1.0);
 				return output;
 			}
 		)";
@@ -853,7 +858,12 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			Output main(Input input)
 			{
 				Output output;
-				float3 c = tex.SampleLevel(samplerTex, input.texCoord, 0).rgb;
+				float2 texel = 1.0 / Screen.xy;
+				float3 c = tex.SampleLevel(samplerTex, input.texCoord, 0).rgb * 0.4;
+				c += tex.SampleLevel(samplerTex, input.texCoord + float2( 1.5,  0.5) * texel, 0).rgb * 0.15;
+				c += tex.SampleLevel(samplerTex, input.texCoord + float2(-1.5, -0.5) * texel, 0).rgb * 0.15;
+				c += tex.SampleLevel(samplerTex, input.texCoord + float2( 0.5, -1.5) * texel, 0).rgb * 0.15;
+				c += tex.SampleLevel(samplerTex, input.texCoord + float2(-0.5,  1.5) * texel, 0).rgb * 0.15;
 				output.outColor = float4(c * GIParams.x, 1.0);
 				return output;
 			}

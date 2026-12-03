@@ -1308,3 +1308,26 @@ Two hard rules earned here:
 - An interactive menu is not a boot path. `SetGlobalIlluminationEnabled` now catches a rebuild
   failure, restores the previous antialiasing, turns `PackGI` back off and keeps rendering, so a
   device that cannot give us a readable depth buffer loses the effect instead of the session.
+
+## Why the first working GI looked like static (1.1.46)
+
+With depth finally readable, the effect ran and produced white noise that got worse with strength.
+Three faults, all in my own maths:
+
+- The direction jitter was keyed to a frame counter, so every pixel picked a new random direction
+  every frame. Eight rays, no history buffer, pattern changing per frame, is flicker by
+  construction. The jitter now comes from interleaved gradient noise on the pixel coordinate only,
+  so the pattern is fixed and the composite averages it.
+- The bounce radius was 512 units with eight steps, which puts the first sample 64 units away, and
+  the hit thickness was 41 units. Samples were being taken from whatever happened to be far away.
+  Radius is now 128 units with ten steps and the thickness is a twentieth of it.
+- Nothing was smoothed and nothing was bounded. Individual hits are now clamped to 1.0 before they
+  are accumulated, the gather is clamped again on output, and the composite averages four offset
+  bilinear taps of the half resolution buffer.
+
+What is still missing, and is the honest limit of a screen-space pass without a history buffer: in
+motion the pattern is stable rather than clean, so Low is the comfortable setting on this hardware.
+A temporal accumulation buffer is the correct next step if it is worth the extra target.
+
+Lesson: the pass needs its numbers chosen in the units the renderer actually uses. 512 was written
+as if the scene were a few metres across.
