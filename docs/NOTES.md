@@ -1707,3 +1707,10 @@ The switch is carried to the present pass as `PostParams.x` in its constant buff
 plain path: sample, colour correct, gamma, dither. On takes the graded path: sharpen, filmic curve,
 vignette. Because both paths run in the same shader with the same gamma and colour work, turning it
 off gives back exactly the vanilla image rather than a different-looking frame.
+
+## Average colour per texture (1.1.68)
+
+The texture log now carries the average colour of each texture's top mip, decoded on the CPU: palette
+lookups for P8, the BC1/2/3 block endpoints for compressed. A surface that looks like a pale wash is
+either a pale texture or something pale drawn over it, and these numbers separate the two without
+guessing from the image. Budget raised to 120 textures per map so a whole level's set fits.
