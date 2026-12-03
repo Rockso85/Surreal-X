@@ -1637,3 +1637,29 @@ What would actually work here is light stored in world space: a coarse 3D irradi
 level load from the static lights and the static geometry, sampled per pixel. It cannot move with the
 camera because it does not live in the frame, and it cannot flicker because it is not recomputed per
 frame. That is the next thing to build if this is picked up again.
+
+## World space irradiance volume and occlusion (1.1.62)
+
+The screen space gather is gone as the source of light. What replaces it is stored where the light
+actually lives.
+
+At the end of `LightSystem::OnMapLoaded` the level is baked into a coarse RGBA8 volume:
+
+- For every cell (160 units, at most 48x48x24) it sums the level's static lights that reach it, each
+  one tested with `Collision::TraceAnyHit` against the world BSP. A light behind a wall contributes
+  nothing, which is where the shadows come from.
+- Six axis probes out to a little over a cell give the cell's openness. A point in the middle of a
+  room sees all six; a point in a corner sees few. That is the baked ambient occlusion term, and it
+  is why corners darken without anyone painting them.
+- Two blur passes turn the direct field into one bounce of indirect light.
+
+The volume is uploaded once as a `Texture3D` and sampled in the GI pass by world position
+(`CameraToWorld * viewPos`), replacing the ray march when a volume exists. Because the light is not
+in the frame it cannot follow the camera; because nothing is rebuilt per frame it cannot flicker.
+
+Occlusion is the same volume's alpha, refined by eight fixed depth taps in screen space: the volume
+knows the room, the depth buffer knows what the room is currently holding. The combined value is
+multiplied into the image before the indirect term is added, using a `DEST_COLOR` blend.
+
+Two things to watch on the next build: how long the bake takes (logged in milliseconds), and whether
+the multiply darkens the console overlay, which is drawn before the pass runs.

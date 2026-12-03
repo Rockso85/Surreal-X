@@ -89,6 +89,9 @@ struct D3D11GIPushConstants
 	mat4 WorldToViewPrev;
 	mat4 ProjectionPrev;
 	vec4 HistoryParams;	// x = history valid, y = how much of it to keep
+	vec4 GridMin;		// xyz = world min of the volume, w = 1 when it exists
+	vec4 GridExtent;	// xyz = world extent, w = ambient occlusion strength
+	vec4 GridDims;		// xyz = resolution
 };
 
 class D3D11RenderDevice : public RenderDevice
@@ -307,8 +310,16 @@ public:
 		ComPtr<ID3D11PixelShader> GIComposite;
 		ComPtr<ID3D11PixelShader> GIDenoiseH;
 		ComPtr<ID3D11PixelShader> GIDenoiseV;
+		ComPtr<ID3D11PixelShader> GIAO;
 		ComPtr<ID3D11Buffer> GIConstantBuffer;
 	} GIPass;
+
+	ComPtr<ID3D11Texture3D> IrradianceVolume;
+	ComPtr<ID3D11ShaderResourceView> IrradianceVolumeView;
+	ComPtr<ID3D11BlendState> GIAOBlendState;
+	vec3 IrradianceMin;
+	vec3 IrradianceExtent;
+	int IrradianceDims[3] = { 0, 0, 0 };
 
 	std::unique_ptr<D3D11TextureManager> Textures;
 	std::unique_ptr<D3D11UploadManager> Uploads;
@@ -356,6 +367,7 @@ private:
 	void CreateBloomPass();
 	void CreateGIPass();
 	void SetGlobalIlluminationEnabled(bool enabled);
+	void SetIrradianceGrid(const vec3& gridMin, const vec3& gridExtent, int dimX, int dimY, int dimZ, const uint8_t* rgba) override;
 	void RunGIPass();
 	void CreateScenePass();
 	void ReleaseScenePass();

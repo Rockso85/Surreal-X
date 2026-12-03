@@ -211,8 +211,8 @@ void Engine::Run()
 	// Per-light shadows in live lighting. Its own switch: turning it off leaves the lighting alone,
 	// which is what tells a shadow artefact apart from a lighting one.
 	consoleShadows = IniBool("SurrealConsole", "Shadows", true);
-	// Forced off regardless of what an old ini says. See the settings page for the measurement.
-	consoleGlobalIllumination = 0;
+	consoleGlobalIllumination = atoi(packages->GetIniValue("user", "SurrealConsole", "GlobalIllumination", "0").c_str());
+	consoleGlobalIllumination = std::clamp(consoleGlobalIllumination, 0, 2);
 	consoleRelief = atoi(packages->GetIniValue("user", "SurrealConsole", "ReliefIntensity", "50").c_str()) * 0.01f;
 	if (!(consoleRelief >= 0.0f && consoleRelief <= 1.0f))
 		consoleRelief = 0.5f;
@@ -250,7 +250,8 @@ void Engine::Run()
 		device->PackDynamicLighting = consoleDynamicLighting;
 		device->PackShadows = consoleShadows;
 		device->PackGI = consoleGlobalIllumination > 0;
-		device->GIStrength = consoleGlobalIllumination == 1 ? 0.25f : 0.5f;
+		device->GIStrength = consoleGlobalIllumination == 1 ? 0.5f : 1.0f;
+		device->GIAOStrength = consoleGlobalIllumination == 1 ? 0.25f : 0.45f;
 		// Needs a readable depth buffer, which means single sampled scene buffers.
 		device->SetGlobalIlluminationEnabled(consoleGlobalIllumination > 0);
 	// Turning live lighting on needs the light depth cubes; turning it off leaves them alone so
@@ -2699,6 +2700,9 @@ void Engine::BuildConsoleOverlayPage()
 		// rays leave through the empty air in front of the viewer and die at the near plane. What did
 		// reach the image flickered over the HUD. The pass and its setting are kept in the code but
 		// there is nothing to switch on until light exists in world space rather than in the frame.
+		// Indirect light from a volume baked at level load in world space. Unlike the screen space
+		// attempt it cannot follow the camera, because the light is not in the frame.
+		addItem("Global illumination: " + GILabel(consoleGlobalIllumination), 17);
 		addItem("Back", 18);
 	}
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save)
@@ -3520,7 +3524,8 @@ void Engine::ApplyGlobalIllumination(int level)
 	if (window && window->GetRenderDevice())
 	{
 		window->GetRenderDevice()->PackGI = level > 0;
-		window->GetRenderDevice()->GIStrength = level == 1 ? 0.25f : 0.5f;
+		window->GetRenderDevice()->GIStrength = level == 1 ? 0.5f : 1.0f;
+		window->GetRenderDevice()->GIAOStrength = level == 1 ? 0.25f : 0.45f;
 		// The depth buffer is only readable single sampled, so the two switch together.
 		window->GetRenderDevice()->SetGlobalIlluminationEnabled(level > 0);
 	}

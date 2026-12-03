@@ -210,6 +210,20 @@ public:
 	};
 	int CollectSurfaceLights(const vec3& center, float radius, SurfaceLightSample* lights, int maxLights, bool specialLit);
 
+	// Light baked once per level into a coarse world space volume. Indirect light in rgb, how
+	// open the point is in a. Built from the level's own static lights and BSP, so it costs a
+	// load time pass and nothing per frame.
+	struct IrradianceVolume
+	{
+		vec3 Min;
+		vec3 Extent;
+		int Dims[3] = { 0, 0, 0 };
+		bool Valid = false;
+		std::vector<uint8_t> Data;
+	};
+	void BuildIrradianceGrid();
+	IrradianceVolume Grid;
+
 private:
 	TextureInfo GetLightmap(UModel* model, int lightmapIndex, const Coords& coords, UZoneInfo* zoneActor, const vec3& worldLocation, float radius, UMover* mover, bool specialLit);
 	TextureInfo GetFogmap(UModel* model, int lightmapIndex, const Coords& coords, UZoneInfo* zoneActor);
