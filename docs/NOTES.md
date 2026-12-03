@@ -1111,3 +1111,21 @@ view, so dynamic is not an exposure problem. The hue is: baked R23.6 G25.5 B29.2
 B19.1 - dynamic loses blue and gains green. Frame-to-frame difference over the clip averages 0.27/255 with
 833 of 844 frames under 1.0, so this recording contains no flicker to measure; the 11 outliers are the
 Baked/Dynamic switches.
+
+## Shadow floor (1.1.34)
+
+Measured on the 04-41-08 clip at the same viewpoint: baked floor median luma 35 with 7.8% of pixels at
+black; dynamic floor median 9 with 41.4% of pixels at black. Those are the chunks going black - the
+floor almost entirely unlit in dynamic mode.
+
+Cause: Unreal's bake casts no shadows from level geometry, so a lamp embedded in a ceiling lights the
+whole room through that ceiling. Our cubes occlude it, and the room below loses nearly all its light;
+the zone ambient in this map is 0, so there is nothing left to lift the black.
+
+The shadow term is now `0.35 + 0.65 * sampled`, so a fully shadowed surface keeps 35% of the light: the
+shadow still reads, the room stays lit. This is a deliberate departure from a physically correct
+occlusion term - matching Unreal's lighting means matching its lack of level self-shadowing.
+
+Also measured: ground-region luma in the clip oscillates 46.6 -> 53.0 -> 46.1 over about a second. That is
+a pulsing lamp, smooth and periodic, not the shadow term - it is real light animation, which a static
+lightmap cannot show and live lighting can.

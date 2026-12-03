@@ -621,7 +621,13 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 								float2 offset = ShadowOffsets[tap] * (1.0 / SHADOW_FACE_SIZE);
 								total += PackShadowMap.SampleCmpLevelZero(PackShadowSampler, float3(uv + offset, slice), reference - bias);
 							}
-							shadow = total * 0.25;
+							// Never let a shadow take a surface to black. Unreal's bake casts no
+							// shadows from level geometry at all, so a lamp embedded in a ceiling
+							// lights the whole room through it; ours occludes the room below and
+							// whole floors went pitch black (measured: floor median 9 of 255, 41%
+							// of floor pixels at black, against 35 and 8% baked). A floor of 0.35
+							// keeps the shadow readable and keeps the room lit.
+							shadow = 0.35 + 0.65 * (total * 0.25);
 						}
 						lit += PackLightColor[i].rgb * (attenuation * saturate(dot(viewNormal, lightDir)) * shadow);
 					}
