@@ -1479,3 +1479,13 @@ That is the only reason this is possible at all: reprojection needs the camera t
 Expect slower response to a newly revealed surface by design (one frame of history at 0.85 decays in
 about a dozen frames), and expect the term to finally stay where the geometry is while the camera
 turns.
+
+## Texture register order (1.1.54)
+
+1.1.53 did nothing visible because of a single ordering mistake: `texHistory` was declared between
+`tex` and `texDepth` in the shader, and HLSL assigns texture registers in declaration order. The
+march therefore sampled the GI buffer as if it were depth, and the depth buffer as if it were
+history, so nothing sensible came out.
+
+Rule to keep: the shader's texture declaration order *is* the binding order. Colour, depth, history -
+in that order, in both places.

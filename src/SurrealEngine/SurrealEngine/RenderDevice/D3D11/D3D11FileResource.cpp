@@ -710,14 +710,18 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				AddressV = Clamp;
 			};
 
+			// Register order matters: t0 = scene colour, t1 = depth, t2 = history. That is exactly
+			// how the pass binds them, and a texture declared in the wrong place silently receives
+			// its neighbour's data.
 			Texture2D tex;
-			Texture2D<float4> texHistory;
 
 			#if defined(GI_MSAA)
 			Texture2DMS<float> texDepth;
 			#else
 			Texture2D<float> texDepth;
 			#endif
+
+			Texture2D<float4> texHistory;
 
 			float sampleDepth(float2 uv)
 			{
