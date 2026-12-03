@@ -747,14 +747,15 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 
 	texDesc = {};
 	texDesc.Usage = D3D11_USAGE_DEFAULT;
+	const bool readableDepth = SceneBuffers.Multisample <= 1;
 	texDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
-	if (SceneBuffers.Multisample <= 1)
+	if (readableDepth)
 		texDesc.BindFlags |= D3D11_BIND_SHADER_RESOURCE;
 	texDesc.Width = SceneBuffers.Width;
 	texDesc.Height = SceneBuffers.Height;
 	texDesc.MipLevels = 1;
 	texDesc.ArraySize = 1;
-	texDesc.Format = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+	texDesc.Format = readableDepth ? DXGI_FORMAT_R32G8X24_TYPELESS : DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
 	texDesc.SampleDesc.Count = SceneBuffers.Multisample;
 	texDesc.SampleDesc.Quality = SceneBuffers.Multisample > 1 ? D3D11_STANDARD_MULTISAMPLE_PATTERN : 0;
 	result = Device->CreateTexture2D(&texDesc, nullptr, SceneBuffers.DepthBuffer.TypedInitPtr());
@@ -794,7 +795,10 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 	ThrowIfFailed(result, "CreateRenderTargetView(PPHitBuffer) failed");
 	SetDebugName(SceneBuffers.PPHitBufferView, "SceneBuffers.PPHitBufferView");
 
-	result = Device->CreateDepthStencilView(SceneBuffers.DepthBuffer, nullptr, SceneBuffers.DepthBufferView.TypedInitPtr());
+	D3D11_DEPTH_STENCIL_VIEW_DESC dsvDesc = {};
+	dsvDesc.Format = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+	dsvDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+	result = Device->CreateDepthStencilView(SceneBuffers.DepthBuffer, readableDepth ? &dsvDesc : nullptr, SceneBuffers.DepthBufferView.TypedInitPtr());
 	ThrowIfFailed(result, "CreateDepthStencilView(DepthBuffer) failed");
 	SetDebugName(SceneBuffers.DepthBufferView, "SceneBuffers.DepthBufferView");
 
@@ -1585,7 +1589,30 @@ void D3D11RenderDevice::SetGlobalIlluminationEnabled(bool enabled)
 		AntialiasMode = SavedAntialiasMode;
 	}
 	if (SceneBuffers.Width > 0 && SceneBuffers.Height > 0)
-		ResizeSceneBuffers(SceneBuffers.Width, SceneBuffers.Height, GetSettingsMultisample());
+	{
+		try
+		{
+			ResizeSceneBuffers(SceneBuffers.Width, SceneBuffers.Height, GetSettingsMultisample());
+		}
+		catch (const std::exception& e)
+		{
+			// Rebuilding the scene buffers is allowed to fail on this device; rendering is not.
+			LogMessage(std::string("GI: scene buffer rebuild failed: ") + e.what());
+			PackGI = false;
+			AntialiasMode = SavedAntialiasMode;
+			try
+			{
+				ResizeSceneBuffers(SceneBuffers.Width, SceneBuffers.Height, GetSettingsMultisample());
+			}
+			catch (const std::exception& e2)
+			{
+				LogMessage(std::string("GI: could not restore scene buffers: ") + e2.what());
+			}
+			return;
+		}
+	}
+	if (enabled && !SceneBuffers.DepthShaderView)
+		PackGI = false;
 	LogMessage(std::string("GI: scene buffers ") + (enabled ? "single sampled for depth" : "back to multisampled") +
 		", depth " + (SceneBuffers.DepthShaderView ? "readable" : "unreadable"));
 }

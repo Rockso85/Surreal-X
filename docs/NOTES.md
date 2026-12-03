@@ -1291,3 +1291,20 @@ Two lessons, both expensive: a resource creation failure inside scene buffer set
 entirely, so any new bind flag has to be added only on the configuration that is known to support
 it; and `SceneBuffers.Multisample` is assigned before the textures are created, which is what makes
 the single-sample check safe.
+
+## Typeless depth, and a rebuild that cannot kill the game (1.1.45)
+
+1.1.44 still failed the moment global illumination was switched on, and this time it took the whole
+app down: the single sampled depth texture was still created as typed `D32_FLOAT_S8X24_UINT`, and a
+typed depth-stencil format cannot carry `D3D11_BIND_SHADER_RESOURCE` at any sample count. The scene
+buffers are now created as `R32G8X24_TYPELESS` when the buffer is single sampled, with a
+depth-stencil view cast back to `D32_FLOAT_S8X24_UINT` for rendering, and the multisampled path is
+left byte for byte as it was before this feature existed.
+
+Two hard rules earned here:
+
+- Scene buffer creation is a boot path. Anything that can throw in `ResizeSceneBuffers` must be
+  reached only from configurations known to work on the target device.
+- An interactive menu is not a boot path. `SetGlobalIlluminationEnabled` now catches a rebuild
+  failure, restores the previous antialiasing, turns `PackGI` back off and keeps rendering, so a
+  device that cannot give us a readable depth buffer loses the effect instead of the session.
