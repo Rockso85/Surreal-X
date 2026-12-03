@@ -386,12 +386,35 @@ void LightSystem::InitVertexLight(VertexLight& out, UActor* actor, UZoneInfo* zo
 	out.AmbientColor = ambientGlow + hsbtorgb(zoneActor->AmbientHue(), zoneActor->AmbientSaturation(), zoneActor->AmbientBrightness());
 	out.ScaleGlow = actor->ScaleGlow() * 1.5f;
 
+	// TouchingLights is filled by the engine's touch notifications, which this port does not run
+	// for every actor, so most meshes ended up with no lights at all: they drew with the zone's
+	// ambient only, which is black in a dark zone and blue wherever the zone's ambient is blue.
+	// Query the light tree around the actor's bounding sphere instead, the same way surfaces do.
+	vec3 sphereCenter(boundingSphere.x, boundingSphere.y, boundingSphere.z);
+	float sphereRadius = boundingSphere.w > 0.0f ? boundingSphere.w : 16.0f;
+
 	int lightIndex = 0;
-	for (UActor* light : actor->TouchingLights.List)
+	LightTree.CollectLights(sphereCenter, sphereRadius);
+	for (UActor* light : LightTree.CollectedLights)
 	{
+		if (!light || light->LightType() == LT_None || light->bCorona() || light->LightBrightness() == 0)
+			continue;
+
+		float lightRadius = light->WorldLightRadius();
+		if (lightRadius <= 0.0f)
+			continue;
+
+		// Reaches any part of the mesh, not just its centre.
+		vec3 L = light->Location() - sphereCenter;
+		float distance = length(L) - sphereRadius;
+		if (distance < 0.0f)
+			distance = 0.0f;
+		if (distance * distance >= lightRadius * lightRadius)
+			continue;
+
 		out.Lights[lightIndex].Location = light->Location();
 		out.Lights[lightIndex].Color = LightmapBuilder::GetLightColor(light);
-		float invRadius = 1.0f / light->WorldLightRadius();
+		float invRadius = 1.0f / lightRadius;
 		out.Lights[lightIndex].InvRadiusSquared = invRadius * invRadius;
 		lightIndex++;
 		if (lightIndex == VertexLight::MaxLights)

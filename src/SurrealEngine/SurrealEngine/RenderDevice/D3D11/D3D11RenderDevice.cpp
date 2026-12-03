@@ -3349,6 +3349,8 @@ void D3D11RenderDevice::DrawBatches(bool nextBuffer)
 	static int statsFrame = 0;
 	if ((++statsFrame % 240) == 0)
 	{
+		LogMessage("D3D11Drv: shadow slices on " + std::to_string(ShadowSlicesAssigned) + " surfaces");
+		ShadowSlicesAssigned = 0;
 		LogMessage("D3D11Drv: draws " + std::to_string(Stats.ComplexSurfaces) + " surfaces, " +
 			std::to_string(Stats.GouraudPolygons) + " gouraud, " + std::to_string(Stats.StencilPolygons) + " stencil, " +
 			std::to_string(QueuedBatches.size()) + " queued batches");

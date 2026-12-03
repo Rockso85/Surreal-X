@@ -1017,3 +1017,19 @@ The normal is now normalised (with a camera-facing fallback if the derivatives a
 is what a normal is. The actor path already did this (`normalize(input.viewNormal)`), which is why
 models were lit while the level was not. It also means the shadow maps were being consulted but
 multiplied by a n.l near zero near the player, which is why shadows were barely visible.
+
+## Actor lights (1.1.28)
+
+`InitVertexLight` took an actor's lights from `actor->TouchingLights.List`, which the engine fills from
+touch notifications. This port does not run those for every actor, so most meshes had `NumLights == 0`
+and drew with `AmbientColor` alone - black in a dark zone, and blue wherever the zone's ambient is blue,
+which is what made interactive objects look black or blue.
+
+The gather now queries the light tree around the actor's bounding sphere (already passed in by
+`VisibleMesh`: world centre, `mesh->BoundingSphere.z * scale`), filtering by `LightType`, brightness and
+a radius test that allows a light reaching any part of the mesh. Same rules as surfaces, so a mesh in a
+lit room is lit.
+
+Also added to the 240-frame stats line: `D3D11Drv: shadow slices on N surfaces`, the count of surfaces
+that received a shadow map slice. Zero means the shadow lookup is never asked for; a healthy number
+means the shader is consulting the atlas and any missing shadow is in the arithmetic or the bias.
