@@ -1331,3 +1331,22 @@ A temporal accumulation buffer is the correct next step if it is worth the extra
 
 Lesson: the pass needs its numbers chosen in the units the renderer actually uses. 512 was written
 as if the scene were a few metres across.
+
+## Artefacts that follow the camera (1.1.47)
+
+The first functioning gather crawled: patches slid over surfaces as the view turned, and object
+edges carried soft halos. Three causes, all structural rather than tuning:
+
+- The march stepped further than its own hit tolerance. A stride of 12.8 units against a 6.4 unit
+  thickness (and 64 against 41 before that) means the ray jumps clean through thin geometry, and
+  whether it does depends on where the camera puts that edge on screen. Thickness now derives from
+  the step length: 96 units over 16 steps, six unit stride, nine unit tolerance.
+- Silhouette pixels were being marched from a normal built out of a depth discontinuity, so their
+  rays went into whatever was behind the object and their light changed every frame. Pixels whose
+  neighbours differ in view depth by more than eight percent now gather nothing.
+- The composite blurred the half resolution term without consulting depth, painting near-surface
+  light onto the background: a halo at every outline, sliding with the camera. Taps are weighted by
+  depth agreement with the centre pixel.
+
+The composite reads depth as a plain `Texture2D`, so the multisampled `Texture2DMS` gather is no
+longer reachable: if the scene buffers are multisampled the pass reports that and does nothing.

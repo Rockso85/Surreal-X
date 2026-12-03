@@ -757,6 +757,21 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 				float3 pos = viewPosFromDepth(uv, depth);
 
+				// View depth of the four neighbours. A surface whose neighbours are far in front or
+				// behind is a silhouette, where the reconstructed normal means nothing.
+				float2 texel = 1.0 / Screen.zw;
+				float zRight = viewPosFromDepth(uv + float2(texel.x, 0.0), sampleDepth(uv + float2(texel.x, 0.0))).z;
+				float zLeft = viewPosFromDepth(uv - float2(texel.x, 0.0), sampleDepth(uv - float2(texel.x, 0.0))).z;
+				float zDown = viewPosFromDepth(uv + float2(0.0, texel.y), sampleDepth(uv + float2(0.0, texel.y))).z;
+				float zUp = viewPosFromDepth(uv - float2(0.0, texel.y), sampleDepth(uv - float2(0.0, texel.y))).z;
+				float neighbourSpread = max(max(abs(zRight - pos.z), abs(zLeft - pos.z)),
+					max(abs(zDown - pos.z), abs(zUp - pos.z)));
+				if (neighbourSpread > max(pos.z * 0.08, 4.0))
+				{
+					output.outColor = float4(0.0, 0.0, 0.0, 1.0);
+					return output;
+				}
+
 				// Polygon normal from the reconstructed surface, facing the eye.
 				float3 n = cross(ddx(pos), ddy(pos));
 				float nlen = length(n);
@@ -769,9 +784,11 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 				float radius = max(GIParams.y, 1.0);
 				int steps = (int)max(GIParams.z, 1.0);
-				// Thickness is how much of a depth step still counts as the same surface. It has to
-				// stay small: too large and the first step "hits" whatever happens to be there.
-				float thickness = max(radius * 0.05, 2.0);
+				// Thickness is how much of a depth step still counts as the same surface, and it is
+				// tied to the step length: a hit test narrower than one step lets the march pass
+				// straight through thin geometry, which reads as artefacts that follow the camera.
+				float stepLength = radius / (float)steps;
+				float thickness = max(stepLength * 1.5, 2.0);
 
 				float3 indirect = float3(0.0, 0.0, 0.0);
 				float weight = 0.0;
@@ -854,16 +871,34 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			};
 
 			Texture2D tex;
+			Texture2D<float> texDepth;
+
+			float viewZ(float2 uv)
+			{
+				int2 p = clamp(int2(uv * Screen.zw), int2(0, 0), int2(Screen.zw) - 1);
+				float d = texDepth.Load(int3(p, 0));
+				return ProjParams.x / max(1.0 - d * ((ProjParams.y - ProjParams.x) / ProjParams.y), 1e-6);
+			}
+
+			// Blurring across a depth discontinuity is what turns every silhouette into a halo that
+			// slides over the image, so a tap only counts as far as its surface matches the centre.
+			float3 tapAt(float2 uv, float centreZ, float scale)
+			{
+				float d = tex.SampleLevel(samplerTex, uv, 0).rgb;
+				float w = saturate(1.0 - abs(viewZ(uv) - centreZ) / max(centreZ * 0.12, 1.0));
+				return d * (w * scale);
+			}
 
 			Output main(Input input)
 			{
 				Output output;
-				float2 texel = 1.0 / Screen.xy;
-				float3 c = tex.SampleLevel(samplerTex, input.texCoord, 0).rgb * 0.4;
-				c += tex.SampleLevel(samplerTex, input.texCoord + float2( 1.5,  0.5) * texel, 0).rgb * 0.15;
-				c += tex.SampleLevel(samplerTex, input.texCoord + float2(-1.5, -0.5) * texel, 0).rgb * 0.15;
-				c += tex.SampleLevel(samplerTex, input.texCoord + float2( 0.5, -1.5) * texel, 0).rgb * 0.15;
-				c += tex.SampleLevel(samplerTex, input.texCoord + float2(-0.5,  1.5) * texel, 0).rgb * 0.15;
+				float2 texel = 1.0 / Screen.zw;
+				float centreZ = viewZ(input.texCoord);
+				float3 c = tapAt(input.texCoord, centreZ, 0.4);
+				c += tapAt(input.texCoord + float2( 1.5,  0.5) * texel, centreZ, 0.15);
+				c += tapAt(input.texCoord + float2(-1.5, -0.5) * texel, centreZ, 0.15);
+				c += tapAt(input.texCoord + float2( 0.5, -1.5) * texel, centreZ, 0.15);
+				c += tapAt(input.texCoord + float2(-0.5,  1.5) * texel, centreZ, 0.15);
 				output.outColor = float4(c * GIParams.x, 1.0);
 				return output;
 			}

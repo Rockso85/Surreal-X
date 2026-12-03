@@ -1632,8 +1632,16 @@ void D3D11RenderDevice::RunGIPass()
 	if (!GIPass.GIMarch || !GIPass.GIComposite || !GIPass.GIConstantBuffer)
 		return;
 
-	const bool multisampledDepth = SceneBuffers.Multisample > 1;
-	ID3D11PixelShader* marchShader = multisampledDepth ? GIPass.GIMarchMS : GIPass.GIMarch;
+	if (SceneBuffers.Multisample > 1)
+	{
+		if (!GILogged)
+		{
+			GILogged = true;
+			LogMessage("GI: skipped, scene buffers are multisampled");
+		}
+		return;
+	}
+	ID3D11PixelShader* marchShader = GIPass.GIMarch;
 	if (!marchShader)
 		return;
 
@@ -1647,8 +1655,9 @@ void D3D11RenderDevice::RunGIPass()
 	D3D11GIPushConstants pushconstants = {};
 	pushconstants.ViewToClip = CurrentFrame->Projection;
 	pushconstants.ProjParams = vec4(1.0f, 32768.0f, RProjZ, Aspect);
-	// 128 Unreal units is a couple of metres: short bounces rather than distant wall.
-	pushconstants.GIParams = vec4(GIStrength, 128.0f, 10.0f, (float)GIFrameCounter);
+	// 96 Unreal units over 16 steps is a six unit stride, which is also the hit thickness. The march
+	// has to be dense enough that it cannot jump through geometry.
+	pushconstants.GIParams = vec4(GIStrength, 96.0f, 16.0f, (float)GIFrameCounter);
 	pushconstants.Screen = vec4((float)SceneBuffers.GIBufferSizeX, (float)SceneBuffers.GIBufferSizeY,
 		(float)SceneBuffers.Width, (float)SceneBuffers.Height);
 	GIFrameCounter++;
@@ -1688,15 +1697,17 @@ void D3D11RenderDevice::RunGIPass()
 	// Composite: add the indirect term over the scene, the same way bloom adds its glow.
 	{
 		ID3D11RenderTargetView* rtvs[1] = { SceneBuffers.PPImageView[0].get() };
-		ID3D11ShaderResourceView* srvs[1] = { SceneBuffers.GIBufferShaderView.get() };
+		ID3D11ShaderResourceView* srvs[2] = { SceneBuffers.GIBufferShaderView.get(), SceneBuffers.DepthShaderView.get() };
 		viewport.Width = (float)SceneBuffers.Width;
 		viewport.Height = (float)SceneBuffers.Height;
 		Context->OMSetRenderTargets(1, rtvs, nullptr);
 		Context->RSSetViewports(1, &viewport);
 		Context->OMSetBlendState(BloomPass.AdditiveBlendState, nullptr, 0xffffffff);
 		Context->PSSetShader(GIPass.GIComposite, nullptr, 0);
-		Context->PSSetShaderResources(0, 1, srvs);
+		Context->PSSetShaderResources(0, 2, srvs);
 		Context->Draw(6, 0);
+		ID3D11ShaderResourceView* nullsrvs[2] = { nullptr, nullptr };
+		Context->PSSetShaderResources(0, 2, nullsrvs);
 		Context->OMSetBlendState(PresentPass.BlendState, nullptr, 0xffffffff);
 	}
 }
