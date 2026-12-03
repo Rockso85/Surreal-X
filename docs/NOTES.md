@@ -1000,3 +1000,20 @@ shadows are not producing it.
 
 The bake's own probe reported a healthy atlas in 1.1.25: face 0 ranged 0.000211 to 1.0 with 4214 of
 16384 texels written, so the depth pass runs and writes real distances.
+
+## Unnormalised surface normal (1.1.27)
+
+`packFrame` built the level surface normal as `cross(ddx(viewPos), ddy(viewPos))` and used it as-is for
+`dot(viewNormal, lightDir)`. The length of that cross product is the world-space area of the pixel's
+footprint, so it shrinks with the square of the distance to the camera. Every n.l against it therefore
+scaled the same way:
+
+* close to the camera n.l collapsed towards zero, so the light contribution vanished in a sphere around
+  the player - the "anti light forcefield", and a pitch black room whenever the room was small enough to
+  be inside that sphere;
+* far away n.l overflowed past 1 and saturated, so distant surfaces were fully lit.
+
+The normal is now normalised (with a camera-facing fallback if the derivatives are degenerate), which
+is what a normal is. The actor path already did this (`normalize(input.viewNormal)`), which is why
+models were lit while the level was not. It also means the shadow maps were being consulted but
+multiplied by a n.l near zero near the player, which is why shadows were barely visible.

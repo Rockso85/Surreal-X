@@ -357,6 +357,13 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 				tangent = dpdx * duvdy.y - dpdy * duvdx.y;
 				normal = cross(dpdx, dpdy);
+				// The length of that cross product is the pixel's world footprint, so it grows with
+				// the square of the distance to the camera. Every dot product against it scaled the
+				// same way: near the player n.l collapsed to zero and the light disappeared in a
+				// sphere around the camera, while distant surfaces saturated to fully lit. A normal
+				// is a direction, so normalise it here and use it for both shading and lighting.
+				float normalLengthSqr = dot(normal, normal);
+				normal = normalLengthSqr > 1e-12 ? normal * rsqrt(normalLengthSqr) : float3(0.0, 0.0, 1.0);
 				if (dot(normal, normalize(-viewPos)) < 0.0)
 					normal = -normal;
 				tangent = normalize(tangent);
