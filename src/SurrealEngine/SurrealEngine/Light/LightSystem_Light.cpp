@@ -302,7 +302,7 @@ int LightSystem::CollectSurfaceLights(const vec3& center, float radius, SurfaceL
 	LightTree.CollectLights(center, radius);
 
 	int count = 0;
-	float weakest = 0.0f;
+	float ranks[SurfaceInfo::MaxSurfaceLights];
 
 	for (UActor* light : LightTree.CollectedLights)
 	{
@@ -328,9 +328,14 @@ int LightSystem::CollectSurfaceLights(const vec3& center, float radius, SurfaceL
 			continue;
 
 		vec3 color = LightmapBuilder::GetLightColor(light);
-		float attenuation = VertexLight::LightDistanceFalloff(distsqr);
-		float weight = (color.r + color.g + color.b) * attenuation;
-		if (weight <= 0.0f)
+		if (color.r + color.g + color.b <= 0.0f)
+			continue;
+
+		// Rank by geometry alone, never by brightness. Blinking lights change their colour every
+		// frame, so ranking by colour made the eight slots swap lights from frame to frame and the
+		// room popped. Distance and radius keep still, so the set only changes when something moves.
+		float rank = VertexLight::LightDistanceFalloff(distsqr);
+		if (rank <= 0.0f)
 			continue;
 
 		SurfaceLightSample sample;
@@ -341,37 +346,22 @@ int LightSystem::CollectSurfaceLights(const vec3& center, float radius, SurfaceL
 
 		if (count < maxLights)
 		{
-			lights[count++] = sample;
-			weakest = weight;
-			for (int i = 0; i < count; i++)
-			{
-				vec3 c = lights[i].Color;
-				float attenuationAtCenter = VertexLight::LightDistanceFalloff(dot(lights[i].Location - center, lights[i].Location - center) * lights[i].InvRadiusSquared);
-				float w = (c.r + c.g + c.b) * attenuationAtCenter;
-				if (i == 0 || w < weakest)
-					weakest = w;
-			}
+			lights[count] = sample;
+			ranks[count] = rank;
+			count++;
 		}
-		else if (weight > weakest)
+		else
 		{
-			// Keep the strongest lights: eight is what the shader has room for.
 			int weakestIndex = 0;
-			float weakestWeight = -1.0f;
-			for (int i = 0; i < count; i++)
+			for (int i = 1; i < count; i++)
 			{
-				vec3 c = lights[i].Color;
-				float attenuationAtCenter = VertexLight::LightDistanceFalloff(dot(lights[i].Location - center, lights[i].Location - center) * lights[i].InvRadiusSquared);
-				float w = (c.r + c.g + c.b) * attenuationAtCenter;
-				if (weakestWeight < 0.0f || w < weakestWeight)
-				{
-					weakestWeight = w;
+				if (ranks[i] < ranks[weakestIndex])
 					weakestIndex = i;
-				}
 			}
-			if (weight > weakestWeight)
+			if (rank > ranks[weakestIndex])
 			{
 				lights[weakestIndex] = sample;
-				weakest = weight;
+				ranks[weakestIndex] = rank;
 			}
 		}
 	}

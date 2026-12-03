@@ -1072,3 +1072,20 @@ came out blue (a stale colour) or black (zeros) while the room around them was l
 member now defaults to zero so no path can shade from garbage again, and the mover path fills the zone
 ambient plus its own surface light list exactly the way `VisibleNode` does for level geometry, using the
 mover's own transform for the world-space polygon centre and radius.
+
+## Movers lit, and why the room popped (1.1.32)
+
+Movers went from garbage blue to black in 1.1.31, which is the gather coming back empty: the zone ambient
+in this map is 0, so ambient-only is black. `VisibleBrush` now retries twice before giving up - once with
+the special-lit filter dropped (a brush flagged special lit in a room lit by ordinary lamps finds nothing
+under the strict rule) and once against the centre alone, for brushes larger than a light's reach. It also
+logs `Mover polys: N drawn, X with no lights` every 240 polygons.
+
+The pop: `CollectSurfaceLights` ranked candidate lights by colour times falloff. Blinking and flickering
+lamps change their colour every frame, so the eight slots swapped lights from frame to frame and a room
+with more than eight lights near a surface visibly popped and shimmered. Ranking is now geometry only -
+distance and radius - so the set is fixed unless something moves; brightness still shades, it just no
+longer decides membership.
+
+The PCF taps also still divided by the old 128 face size after the maps went to 192, which spread the
+four taps 1.5 texels apart instead of the intended one half-texel each.

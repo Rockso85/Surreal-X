@@ -137,7 +137,26 @@ bool VisibleBrush::DrawBrushPoly(VisibleFrame* frame, UModel* model, const Poly&
 			surfaceRadius = std::max(surfaceRadius, length((objectToWorld * vec4(points[j], 1.0f)).xyz() - center));
 
 		LightSystem::SurfaceLightSample samples[SurfaceInfo::MaxSurfaceLights];
-		int numLights = engine->Level->Light.CollectSurfaceLights(center, surfaceRadius, samples, SurfaceInfo::MaxSurfaceLights, (PolyFlags & PF_SpecialLit) != 0);
+		bool specialLit = (PolyFlags & PF_SpecialLit) != 0;
+		int numLights = engine->Level->Light.CollectSurfaceLights(center, surfaceRadius, samples, SurfaceInfo::MaxSurfaceLights, specialLit);
+		// A mover with no lights draws black, and movers are the one thing a level cannot do
+		// without. Two reasons a poly can come back empty: it is flagged special lit while the
+		// room's lights are not, or the brush is larger than the light's reach so no light passes
+		// the bounds test. Both have a sane answer - fall back rather than draw a black door.
+		if (numLights == 0 && specialLit)
+			numLights = engine->Level->Light.CollectSurfaceLights(center, surfaceRadius, samples, SurfaceInfo::MaxSurfaceLights, false);
+		if (numLights == 0)
+			numLights = engine->Level->Light.CollectSurfaceLights(center, 1.0f, samples, SurfaceInfo::MaxSurfaceLights, false);
+
+		static int moverPolyCount = 0;
+		static int moverDarkCount = 0;
+		moverPolyCount++;
+		if (numLights == 0)
+			moverDarkCount++;
+		if ((moverPolyCount % 240) == 0)
+			LogMessage("Mover polys: " + std::to_string(moverPolyCount) + " drawn, " +
+				std::to_string(moverDarkCount) + " with no lights");
+
 		surfaceinfo.NumLights = numLights;
 		for (int j = 0; j < numLights; j++)
 		{

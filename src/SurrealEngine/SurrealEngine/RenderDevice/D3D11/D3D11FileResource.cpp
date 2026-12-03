@@ -608,7 +608,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 							float total = 0.0;
 							for (int tap = 0; tap < 4; tap++)
 							{
-								float2 offset = ShadowOffsets[tap] * (1.0 / 128.0);
+								float2 offset = ShadowOffsets[tap] * (1.0 / SHADOW_FACE_SIZE);
 								total += PackShadowMap.SampleCmpLevelZero(PackShadowSampler, float3(uv + offset, slice), reference - bias);
 							}
 							shadow = total * 0.25;
