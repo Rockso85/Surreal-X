@@ -2150,6 +2150,8 @@ void D3D11RenderDevice::Flush(bool AllowPrecache)
 {
 	DrawBatches();
 	SurfaceLogs = 0;	// a new map logs its own surfaces
+	CentreLogs = 0;
+	CentreLastName.clear();
 
 	ClearTextureCache();
 
@@ -2770,6 +2772,59 @@ namespace
 	}
 }
 
+// True when the crosshair ray passes through this polygon. Used only to name the surface the player
+// is looking at, so an exact geometry test is preferable to guessing from draw order.
+bool D3D11RenderDevice::RayHitsViewCentre(const vec3* verts, uint32_t count, float& outDistance)
+{
+	if (count < 3)
+		return false;
+
+	const mat4& worldToView = CurrentFrame ? CurrentFrame->WorldToView : SceneConstants.ObjectToView;
+	auto toView = [&](const vec3& p)
+	{
+		vec4 v = worldToView * vec4(p, 1.0f);
+		return vec3(v.x, v.y, v.z);
+	};
+
+	vec3 n(0.0f, 0.0f, 0.0f);
+	for (uint32_t i = 0; i < count; i++)
+	{
+		vec3 a = toView(verts[i]);
+		vec3 b = toView(verts[(i + 1) % count]);
+		n.x += (a.y - b.y) * (a.z + b.z);
+		n.y += (a.z - b.z) * (a.x + b.x);
+		n.z += (a.x - b.x) * (a.y + b.y);
+	}
+	if (length(n) < 1e-6f)
+		return false;
+
+	// The centre ray leaves the camera along z in view space; the sign convention is not worth
+	// guessing at, so take the plane's distance on either side and let the caller keep the nearest.
+	float denom = dot(n, vec3(0.0f, 0.0f, 1.0f));
+	if (std::abs(denom) < 1e-6f)
+		return false;
+	vec3 hit = vec3(0.0f, 0.0f, dot(n, toView(verts[0])) / denom);
+
+	vec3 an(std::abs(n.x), std::abs(n.y), std::abs(n.z));
+	int drop = an.x > an.y ? (an.x > an.z ? 0 : 2) : (an.y > an.z ? 1 : 2);
+	auto flat = [drop](const vec3& p) { return drop == 0 ? vec2(p.y, p.z) : (drop == 1 ? vec2(p.x, p.z) : vec2(p.x, p.y)); };
+	vec2 h = flat(hit);
+	bool pos = false, neg = false;
+	for (uint32_t i = 0; i < count; i++)
+	{
+		vec2 a = flat(toView(verts[i]));
+		vec2 b = flat(toView(verts[(i + 1) % count]));
+		float c = (b.x - a.x) * (h.y - a.y) - (b.y - a.y) * (h.x - a.x);
+		if (c > 1e-4f) pos = true;
+		else if (c < -1e-4f) neg = true;
+		if (pos && neg)
+			return false;
+	}
+
+	outDistance = std::abs(hit.z);
+	return true;
+}
+
 void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& Facet)
 {
 	uint32_t PolyFlags = ApplyPrecedenceRules(Surface.PolyFlags);
@@ -2882,6 +2937,30 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 
 	if (info.fogmap != nulltex)
 		info.detailtex = info.fogmap;
+
+
+	// What the crosshair is pointing at, named. This is the surface in the screenshots.
+	if (CentreLogs < 40 && Surface.Texture && Surface.Texture->Texture)
+	{
+		float centreDistance = 0.0f;
+		if (RayHitsViewCentre(Facet.Vertices, Facet.VertexCount, centreDistance))
+		{
+			std::string centreName = Surface.Texture->Texture->Name.ToString();
+			if (centreName != CentreLastName)
+			{
+				CentreLogs++;
+				CentreLastName = centreName;
+				LogMessage("centre: " + centreName +
+					" dist " + std::to_string((int)centreDistance) +
+					" fog " + (info.fogmap != nulltex ? "yes" : "no") +
+					" lmap " + (info.lightmap != nulltex ? "yes" : "no") +
+					" macro " + (info.macrotex != nulltex ? "yes" : "no") +
+					" detail " + (info.detailtex != nulltex ? "yes" : "no") +
+					" bump " + (info.bumpmap != nulltex ? "yes" : "no") +
+					" flags " + std::to_string(PolyFlags));
+			}
+		}
+	}
 
 	SetPipeline(PolyFlags, false);
 	SetDescriptorSet(PolyFlags, info);
@@ -3289,6 +3368,28 @@ void D3D11RenderDevice::DrawGouraudPolygon(TextureInfo& Info, const GouraudVerte
 	if (NumPts < 3) return;
 
 	PolyFlags = ApplyPrecedenceRules(PolyFlags);
+
+
+	// Same for polygon surfaces: a large outdoor floor can be built from these instead of BSP.
+	if (CentreLogs < 40 && Info.Texture && NumPts <= 64)
+	{
+		vec3 corners[64];
+		for (int i = 0; i < NumPts; i++)
+			corners[i] = Pts[i].Point;
+		float centreDistance = 0.0f;
+		if (RayHitsViewCentre(corners, (uint32_t)NumPts, centreDistance))
+		{
+			std::string centreName = Info.Texture->Name.ToString();
+			if (centreName != CentreLastName)
+			{
+				CentreLogs++;
+				CentreLastName = centreName;
+				LogMessage("centre gouraud: " + centreName +
+					" dist " + std::to_string((int)centreDistance) +
+					" flags " + std::to_string(PolyFlags));
+			}
+		}
+	}
 
 	D3D11CachedTexture* tex = Textures->GetTexture(&Info, !!(PolyFlags & PF_Masked));
 

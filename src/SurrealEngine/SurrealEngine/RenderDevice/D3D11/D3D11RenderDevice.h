@@ -378,6 +378,7 @@ private:
 	void SetPipeline(uint32_t polyflags, bool tile);
 	void SetDescriptorSet(uint32_t polyflags, D3D11CachedTexture* tex = nullptr, bool clamp = false);
 	void SetDescriptorSet(uint32_t polyflags, const ComplexSurfaceInfo& info);
+	bool RayHitsViewCentre(const vec3* verts, uint32_t count, float& outDistance);
 
 	void AddDrawBatch();
 	void DrawBatches(bool nextBuffer = false);
@@ -511,6 +512,8 @@ private:
 	bool ShadowDiagnosticDone = false;
 	unsigned long long ShadowSlicesAssigned = 0;
 	int SurfaceLogs = 0;	// per map budget for the surface log
+	int CentreLogs = 0;	// per map budget for what the crosshair looks at
+	std::string CentreLastName;
 	int ShadowLightBeingBaked = -1;
 	std::vector<vec3> ShadowCasterPoints;
 

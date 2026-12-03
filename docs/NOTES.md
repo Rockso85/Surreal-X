@@ -1740,3 +1740,11 @@ Every complex surface a map draws is now logged with its texture name, area, whe
 and which of the lightmap, fog map, macro texture, detail texture, bump and height maps are bound to
 it. The floor rows are what matter: they name the texture under the pale surface and say whether a
 fog map is what is washing it out.
+
+## Naming the surface under the crosshair (1.1.71)
+
+Nothing in the render path explains the pale floor: no fog map, no macro texture, no pack colour
+override (the pack only ships bump and height files), and every uploaded texture in the level has a
+dark average. Rather than keep inferring, the renderer now tests the crosshair ray against each
+polygon it draws - BSP surfaces and gouraud polygons - and logs the name, distance, bound maps and
+polyflags of whatever it passes through. That names the surface in the screenshots exactly.
