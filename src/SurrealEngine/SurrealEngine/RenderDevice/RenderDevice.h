@@ -195,7 +195,7 @@ public:
 	// they are queued and each new vertex is pushed along the surface normal. Off by default,
 	// and bounded by a per-frame vertex budget and a distance gate so no level can stall on it.
 	bool PackSubdivision = false;
-	int PackSubdivisionBudget = 32768;			// vertices per frame
+	int PackSubdivisionBudget = 65536;			// vertices per frame
 	float PackSubdivisionDistance = 1500.0f;	// world units
 };
 

@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.1.16 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.1.17 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
@@ -35,7 +35,7 @@ of retail Store distribution — this is a Developer Mode homebrew package.
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.16.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.17.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -122,19 +122,25 @@ displacement uses the same curve and mean as the pixel shader's offset mapping, 
 pack's mean height, and fades to zero over the last 16 units before the polygon's border so
 neighbouring surfaces still meet exactly where they always did.
 
-Depth is `2 + 10 x Relief intensity` world units (up to 12), not the few percent the parallax
-offset uses: Unreal's level lighting is baked into the lightmap, so a displaced vertex only shows
-through its silhouette and through the facet tilt the pixel shader's screen-space derivative frame
-picks up. That is also why the first hardware run looked like nothing at all.
+Vertex spacing comes from the texture, not the distance: a vertex every 2.5 texels (the texture
+scale is its size in world units), up to 24 levels and 3072 vertices per surface. Coarser spacing
+averaged the map's brick detail away and left only its large-scale gradient, so walls bowed like
+hills. For the same reason each surface's average height is subtracted before displacing, so only
+local detail moves a vertex.
+
+Depth is `0.5 + 2.5 x Relief intensity` world units (up to 3): enough to read in the silhouette and
+in the facet tilt the pixel shader's screen-space derivative frame picks up - the level's lighting
+is baked into the lightmap, so a displaced vertex adds no shading of its own - and shallow enough
+that a wall cannot turn into a hill.
 
 It is bounded in three ways, because it is the only feature here that costs CPU time per surface:
 
 - a distance gate (surfaces further than 1500 units keep their plain polygon),
-- a per-frame vertex budget (32768 vertices; surfaces past it keep their plain polygon for that
+- a per-frame vertex budget (65536 vertices; surfaces past it keep their plain polygon for that
   frame, so the cost of the worst case is relief, never a missing wall or a stalled frame),
-- a per-surface cap of 2048 vertices, so no single floor can exhaust a ring buffer.
+- a per-surface cap of 3072 vertices, so no single floor can exhaust a ring buffer.
 
-The two limits are ini-only, `SurrealConsole/GeometryReliefBudget` (2048-131072) and
+The two limits are ini-only, `SurrealConsole/GeometryReliefBudget` (2048-262144) and
 `SurrealConsole/GeometryReliefDistance` (256-4000), so they can be tuned on the console without a
 rebuild. The first run of a session logs
 `D3D11Drv: geometry relief active, N levels, depth D, budget B vertices, gate G units`, and every

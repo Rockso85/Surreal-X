@@ -239,7 +239,7 @@ public:
 	// CPU geometry relief: our own switch, off by default because it is the only renderer
 	// feature here that spends CPU time per surface. The budget and gate are ini-only.
 	bool consoleGeometryRelief = false;
-	int consoleGeometryBudget = 32768;
+	int consoleGeometryBudget = 65536;
 	float consoleGeometryDistance = 1500.0f;
 	// 0..10, 0 meaning off; firing, taking damage and landing scale by it.
 	int consoleVibration = 10;

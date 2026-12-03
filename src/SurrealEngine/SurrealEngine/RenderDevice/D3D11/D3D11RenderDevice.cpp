@@ -2394,7 +2394,7 @@ bool D3D11RenderDevice::DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& inf
 
 	// A surface that needs more vertices than one ring buffer holds would be dropped by
 	// ReserveVertices, and a dropped surface is a hole in the level. Cap it instead.
-	const int MaxSurfaceVertices = 2048;
+	const int MaxSurfaceVertices = 3072;
 	const uint32_t MaxBorderEdges = 32;
 	if (vcount > MaxBorderEdges)
 		return false;
@@ -2466,7 +2466,13 @@ bool D3D11RenderDevice::DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& inf
 	}
 
 	// One level for the whole surface: a level per triangle would put T-junctions along the
-	// fan's inner edges. Coarser on small panels and far away, finer on a big floor up close.
+	// fan's inner edges. The spacing is set by the texture, not by distance: an Unreal texture
+	// scale is its size in world units, so a vertex every few texels is what it takes for the
+	// map's bricks to survive the interpolation between vertices. Distance-based spacing (48
+	// to 128 units) averaged them into a hill, which is what 1.1.16 looked like on the console.
+	float texelWorld = info.tex->UScale > 0.01f ? info.tex->UScale : 1.0f;
+	float targetEdge = clamp(texelWorld * 2.5f, 1.5f, 64.0f);
+
 	float longestEdge = 0.0f;
 	for (uint32_t i = 0; i < vcount; i++)
 	{
@@ -2474,10 +2480,9 @@ bool D3D11RenderDevice::DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& inf
 		if (edgeLength > longestEdge)
 			longestEdge = edgeLength;
 	}
-	float targetEdge = clamp(centreDistance * 0.06f, 48.0f, 128.0f);
 
 	int levels = (int)(longestEdge / targetEdge + 0.999f);
-	levels = clamp(levels, 1, 6);
+	levels = clamp(levels, 1, 24);
 
 	int triangles = (int)vcount - 2;
 	while (levels > 1 && triangles * ((levels + 1) * (levels + 2) / 2) > MaxSurfaceVertices)
@@ -2502,12 +2507,22 @@ bool D3D11RenderDevice::DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& inf
 		return false;
 	}
 
-	// In world units, and much deeper than the parallax offset: the level's lighting is baked
-	// into the lightmap, so the shape only reads through silhouettes and the facet tilt the
-	// shader's screen derivative frame picks up. A one-unit bump on a 256-unit wall shows
-	// nothing, which is exactly how the first hardware run looked.
-	float depth = clamp(2.0f + 10.0f * PackRelief, 0.0f, 12.0f);
+	// In world units. Deep enough to see through silhouettes and the facet tilt the shader's
+	// derivative frame picks up, shallow enough that a surface cannot read as a hill.
+	float depth = clamp(0.5f + 2.5f * PackRelief, 0.0f, 3.0f);
 	const float borderFade = 16.0f;
+
+	// The height map's own large-scale variation would bow the whole surface, and a BSP wall is
+	// thin enough that a bowed wall reads as warping rather than relief. The surface's average
+	// height is subtracted, so only its local detail displaces vertices.
+	float heightMean = 0.0f;
+	for (uint32_t i = 0; i < vcount; i++)
+	{
+		float u = (dot(mapping.XAxis, pts[i]) - mapping.UPan) * mapping.UMult;
+		float v = (dot(mapping.YAxis, pts[i]) - mapping.VPan) * mapping.VMult;
+		heightMean += clamp((sampler.Sample(u, v) - 0.2f) * 1.7f, 0.0f, 1.0f);
+	}
+	heightMean /= (float)vcount;
 
 	D3D11SceneVertex* vptr = alloc.vptr;
 	uint32_t* iptr = alloc.iptr;
@@ -2537,7 +2552,7 @@ bool D3D11RenderDevice::DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& inf
 				// curve: the pack's heights only cover about 0.2 to 0.75, and 0.52 is its mean.
 				float u = (dot(mapping.XAxis, point) - mapping.UPan) * mapping.UMult;
 				float v = (dot(mapping.YAxis, point) - mapping.VPan) * mapping.VMult;
-				float height = clamp((sampler.Sample(u, v) - 0.2f) * 1.7f, 0.0f, 1.0f) - 0.52f;
+				float height = clamp((sampler.Sample(u, v) - 0.2f) * 1.7f, 0.0f, 1.0f) - heightMean;
 
 				vec2 p2(dot(point - pts[0], axisU), dot(point - pts[0], axisV));
 				float border = 1e30f;
@@ -2597,9 +2612,9 @@ bool D3D11RenderDevice::DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& inf
 	if (!SubdivisionLogged)
 	{
 		SubdivisionLogged = true;
-		LogMessage("D3D11Drv: geometry relief active, " + std::to_string(levels) + " levels, depth " +
-			std::to_string(depth) + ", budget " + std::to_string(PackSubdivisionBudget) + " vertices, gate " +
-			std::to_string(PackSubdivisionDistance) + " units");
+		LogMessage("D3D11Drv: geometry relief active, " + std::to_string(levels) + " levels, " +
+			std::to_string(targetEdge) + " units per vertex, depth " + std::to_string(depth) + ", budget " +
+			std::to_string(PackSubdivisionBudget) + " vertices, gate " + std::to_string(PackSubdivisionDistance) + " units");
 	}
 	return true;
 }

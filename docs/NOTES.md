@@ -788,6 +788,12 @@ What it does, per surface, in the order the code does it:
 6. Displaces each vertex by `height * depth * fade`, `depth = 2 + 10 * relief` world units (0-12),
    and writes it with the plane normal in `AttrNormal`.
 
+1.1.16 was correct geometry but the wrong scale: with four levels a triangle spans 30-40 units, so
+the map's bricks averaged into its large-scale gradient and every wall bowed like a hilly golf green.
+1.1.17 takes the spacing from the texture (`UScale` is the texture's size in world units, so 2.5
+texels per vertex), raises the level cap to 24 and the surface cap to 3072, subtracts each surface's
+own mean height so a wall cannot bow as a whole, and cuts the depth to `0.5 + 2.5 x relief`.
+
 The first hardware run (1.1.14) did nothing at all, for three reasons, all of them fixed in 1.1.15:
 
 - the pack's height maps are BC1/DXT1, not the BC4 single channel these packs usually use, so every

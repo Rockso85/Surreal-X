@@ -210,9 +210,9 @@ void Engine::Run()
 	// CPU cost. The budget and the distance are not on the settings page, only in the ini, so
 	// they can be tuned on the console without a rebuild.
 	consoleGeometryRelief = IniBool("SurrealConsole", "GeometryRelief", false);
-	consoleGeometryBudget = atoi(packages->GetIniValue("user", "SurrealConsole", "GeometryReliefBudget", "32768").c_str());
-	if (consoleGeometryBudget < 2048 || consoleGeometryBudget > 131072)
-		consoleGeometryBudget = 32768;
+	consoleGeometryBudget = atoi(packages->GetIniValue("user", "SurrealConsole", "GeometryReliefBudget", "65536").c_str());
+	if (consoleGeometryBudget < 2048 || consoleGeometryBudget > 262144)
+		consoleGeometryBudget = 65536;
 	consoleGeometryDistance = (float)atof(packages->GetIniValue("user", "SurrealConsole", "GeometryReliefDistance", "1500").c_str());
 	if (!(consoleGeometryDistance >= 256.0f && consoleGeometryDistance <= 4000.0f))
 		consoleGeometryDistance = 1500.0f;
