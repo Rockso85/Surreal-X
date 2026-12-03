@@ -3226,6 +3226,7 @@ void D3D11RenderDevice::EndFlash()
 
 		SceneConstants.ObjectToProjection = mat4::identity();
 		SceneConstants.ObjectToView = mat4::identity();
+		SceneConstants.ObjectToWorld = mat4::identity();
 		SceneConstants.NearClip = vec4(0.0f, 0.0f, 0.0f, 0.0f);
 		Context->UpdateSubresource(ScenePass.ConstantBuffer, 0, nullptr, &SceneConstants, 0, 0);
 
@@ -3286,6 +3287,7 @@ void D3D11RenderDevice::SetSceneNode(SceneNode* Frame)
 	SceneConstants.ObjectToProjection = SceneConstants.ObjectToProjection * Frame->WorldToView * Frame->ObjectToWorld;
 
 	SceneConstants.ObjectToView = Frame->WorldToView * Frame->ObjectToWorld;
+	SceneConstants.ObjectToWorld = Frame->ObjectToWorld;
 	SceneConstants.NearClip = Frame->NearClip;
 
 	Context->UpdateSubresource(ScenePass.ConstantBuffer, 0, nullptr, &SceneConstants, 0, 0);

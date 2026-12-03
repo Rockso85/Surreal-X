@@ -1089,3 +1089,25 @@ longer decides membership.
 
 The PCF taps also still divided by the old 128 face size after the maps went to 192, which spread the
 four taps 1.5 texels apart instead of the intended one half-texel each.
+
+## World-space shadow lookup (1.1.33)
+
+The scene shader never had a world matrix - only `ObjectToProjection` and `ObjectToView` - and passed
+`objPos` straight from the vertex attribute, which is **object space**. Level geometry happened to work
+because its scene node is the identity, so object space and world space are the same vectors there.
+Everything drawn through a node transform - every mover (doors, lifts), every mesh - compared world-space
+lights against model-space fragments, so the cube lookup picked a face, a tile and a depth that had
+nothing to do with the fragment. That is why those surfaces went black and shimmered while the walls
+around them were fine.
+
+`ObjectToWorld` is now in the scene constant buffer, both vertex paths (plain and tessellated) write a
+`worldPos` interpolant, and the shadow compare uses it. `objPos` stays object space, because the relief
+and normal reconstruction want it there.
+
+## Recording analysis (04-41-08)
+
+Measured with ffmpeg rather than by eye: whole-frame luma is 25.4 Baked vs 26.2 Dynamic over the same
+view, so dynamic is not an exposure problem. The hue is: baked R23.6 G25.5 B29.2, dynamic R19.8 G30.9
+B19.1 - dynamic loses blue and gains green. Frame-to-frame difference over the clip averages 0.27/255 with
+833 of 844 frames under 1.0, so this recording contains no flicker to measure; the 11 outliers are the
+Baked/Dynamic switches.

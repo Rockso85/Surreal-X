@@ -36,6 +36,7 @@ struct D3D11ScenePushConstants
 {
 	mat4 ObjectToProjection;
 	mat4 ObjectToView;
+	mat4 ObjectToWorld;
 	vec4 NearClip;
 	int HitIndex;
 	int Padding1, Padding2, Padding3;
