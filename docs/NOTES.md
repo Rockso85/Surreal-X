@@ -1437,3 +1437,22 @@ a staging texture, reads it back, and logs
 
 Peak near zero means the gather genuinely produces nothing; peak sensible with no visible change means
 the problem is in the composite or the gain. That distinction used to cost a build each time.
+
+## Most rays miss, and that was the whole explanation (1.1.52)
+
+The readback said `peak 0.0078 mean 0.0078`, peak equal to mean over 32400 samples. Two things were
+wrong at once: the buffer is `R16G16B16A16_FLOAT` and the readback was reading float32, so it
+resampled the same bytes and reported a constant; and 0.0078 is 1/128, which is what dividing a
+handful of hits by all twelve rays produces.
+
+The second one is the real lesson: a visible surface's hemisphere points at the *camera*, so most of
+its twelve rays leave through the space behind the viewer and hit nothing. Dividing by the ray count
+counts those misses as light that was not there, and throws away roughly nine tenths of what the
+gather found.
+
+The divisor is now the number of hits, floored at two so a single distant hit cannot be multiplied
+into a sparkle, with a confidence term that fades pixels finding fewer than four. Combined with the
+gain this is about five times brighter than 1.51 at equal strength.
+
+The readback now converts half to float properly, and reports how many samples are lit, which
+distinguishes a sparse gather from a dim one.

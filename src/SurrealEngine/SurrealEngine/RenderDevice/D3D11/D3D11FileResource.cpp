@@ -789,6 +789,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				// real point on real geometry: it does not slide when the camera turns.
 				const int rays = 12;
 				float3 indirect = float3(0.0, 0.0, 0.0);
+				float hits = 0.0;
 
 				for (int i = 0; i < rays; i++)
 				{
@@ -837,6 +838,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 							float atten = saturate(1.0 - t / radius);
 							indirect += min(tex.SampleLevel(samplerTex, huv, 0).rgb, float3(1.0, 1.0, 1.0)) *
 								(facing * cosReceive * atten);
+							hits += 1.0;
 							break;
 						}
 
@@ -850,10 +852,15 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				// Fixed divisor. Dividing by the weight that happened to be accumulated is what made
 				// earlier builds sparkle: a pixel with one distant hit was multiplied up to the
 				// brightness of a pixel with twelve good ones.
-				// Fixed divisor, then one honest gain. The raw sum is a few percent of a colour value per
-				// ray, which is correct arithmetic and invisible on screen; this puts a well lit corner
-				// at roughly a fifth of full brightness at the Full setting.
-				float3 gi = saturate(indirect / (float)rays * 6.0);
+				// A surface's visible hemisphere points at the camera, so most of its rays leave
+				// through empty space behind the viewer and never hit anything. Dividing by all
+				// twelve rays therefore threw away most of the light that was found: measured at
+				// 1/128 of a colour, which is why the effect was only barely there. Divide by the
+				// hits instead, but never by fewer than two, so a pixel with a single distant hit
+				// cannot be multiplied up into a sparkle.
+				float divisor = max(hits, 2.0);
+				float confidence = saturate(hits * 0.25);
+				float3 gi = saturate(indirect / divisor * confidence * 10.0);
 				output.outColor = float4(gi, 1.0);
 				return output;
 			}

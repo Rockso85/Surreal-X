@@ -1557,6 +1557,43 @@ void D3D11RenderDevice::ComputeBlurSamples(int sampleCount, float blurAmount, fl
 	}
 }
 
+// IEEE half to float. The GI buffer is R16G16B16A16_FLOAT and the readback has to interpret it.
+static float HalfToFloat(uint16_t h)
+{
+	uint32_t sign = (uint32_t)(h & 0x8000u) << 16;
+	uint32_t exponent = (h >> 10) & 0x1F;
+	uint32_t mantissa = h & 0x3FFu;
+	uint32_t bits = 0;
+	if (exponent == 0)
+	{
+		if (mantissa == 0)
+		{
+			bits = sign;
+		}
+		else
+		{
+			int shift = 0;
+			while ((mantissa & 0x400u) == 0)
+			{
+				mantissa <<= 1;
+				shift++;
+			}
+			bits = sign | ((uint32_t)(127 - 15 - shift) << 23) | ((mantissa & 0x3FFu) << 13);
+		}
+	}
+	else if (exponent == 31)
+	{
+		bits = sign | 0x7F800000u | (mantissa << 13);
+	}
+	else
+	{
+		bits = sign | ((exponent - 15 + 127) << 23) | (mantissa << 13);
+	}
+	union { uint32_t u; float f; } convert;
+	convert.u = bits;
+	return convert.f;
+}
+
 void D3D11RenderDevice::CreateGIPass()
 {
 	CreatePixelShader(GIPass.GIMarch, "GIPass.GIMarch", "shaders/GI.frag");
@@ -1719,28 +1756,39 @@ void D3D11RenderDevice::RunGIPass()
 			D3D11_MAPPED_SUBRESOURCE mapped = {};
 			if (SUCCEEDED(Context->Map(GIDebugStaging, 0, D3D11_MAP_READ, 0, &mapped)))
 			{
+				// The buffer is half float. Reading it as float was how the first readback reported
+				// a peak equal to its mean: it was resampling the same bytes over and over.
+				const bool halfFloat = desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
 				float peak = 0.0f;
 				double total = 0.0;
 				int counted = 0;
+				int lit = 0;
 				for (UINT y = 0; y < desc.Height; y += 4)
 				{
-					const float* row = (const float*)((const char*)mapped.pData + y * mapped.RowPitch);
+					const char* row = (const char*)mapped.pData + y * mapped.RowPitch;
 					for (UINT x = 0; x < desc.Width; x += 4)
 					{
-						float r = row[x * 4 + 0];
-						float g = row[x * 4 + 1];
-						float b = row[x * 4 + 2];
-						float m = (std::max)(r, (std::max)(g, b));
+						float rgb[3];
+						for (int c = 0; c < 3; c++)
+						{
+							if (halfFloat)
+								rgb[c] = HalfToFloat(((const uint16_t*)row)[x * 4 + c]);
+							else
+								rgb[c] = ((const float*)row)[x * 4 + c];
+						}
+						float m = (std::max)(rgb[0], (std::max)(rgb[1], rgb[2]));
 						if (m > peak)
 							peak = m;
+						if (m > 0.002f)
+							lit++;
 						total += m;
 						counted++;
 					}
 				}
 				Context->Unmap(GIDebugStaging, 0);
-				char stats[160];
-				snprintf(stats, sizeof(stats), "GI: buffer peak %.4f mean %.4f over %d samples", peak,
-					counted > 0 ? (float)(total / counted) : 0.0f, counted);
+				char stats[200];
+				snprintf(stats, sizeof(stats), "GI: buffer peak %.4f mean %.4f, %d of %d samples lit", peak,
+					counted > 0 ? (float)(total / counted) : 0.0f, lit, counted);
 				LogMessage(stats);
 			}
 		}
