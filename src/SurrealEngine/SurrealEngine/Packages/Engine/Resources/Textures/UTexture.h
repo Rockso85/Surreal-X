@@ -29,20 +29,12 @@ public:
 
 	TextureFormat UsedFormat = TextureFormat::P8;
 
-	// External texture packs (Textures/<Package>/<Group>/<Name>.dds, .bump.dds,
-	// .height.dds) are resolved once, the first time the renderer asks for this texture.
+	// External colour overrides (Textures/<Package>/<Group>/<Name>.dds) are resolved once, the
+	// first time the renderer asks for this texture.
 	void ApplyTextureOverrides(const std::string& gameRootFolder);
 	bool OverridesResolved = false;
-	std::string BumpMapPath;
-	std::string HeightMapPath;
 	std::string OverrideNote;
 	bool DDSBaseApplied = false;
-	Array<UnrealMipmap> BumpMipmaps;
-	Array<UnrealMipmap> HeightMipmaps;
-	TextureFormat BumpFormat = TextureFormat::P8;
-	TextureFormat HeightFormat = TextureFormat::P8;
-	int BumpSizeU = 0, BumpSizeV = 0;
-	int HeightSizeU = 0, HeightSizeV = 0;
 	Array<UnrealMipmap> UsedMipmaps, UncompressedMipmaps, CompressedMipmaps;
 	bool TextureModified = false;
 	int RealtimeChangeCount = 0;

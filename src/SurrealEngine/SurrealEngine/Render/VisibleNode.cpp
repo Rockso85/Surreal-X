@@ -92,10 +92,10 @@ void VisibleNode::Draw(VisibleFrame* frame)
 	// the baked one would have had.
 	surfaceinfo.Ambient = hsbtorgb(zoneActor->AmbientHue(), zoneActor->AmbientSaturation(), zoneActor->AmbientBrightness());
 
-	// Lights that reach this surface: for the bump mapping in the renderer, and for live level
-	// lighting where every lightmapped polygon needs its own list. The centre and radius come
-	// from the polygon itself so the query only sees lights that can matter.
-	if (frame->Device->PackDynamicLighting || (frame->Device->PackNormalMaps && tex && !tex->BumpMipmaps.empty()))
+	// Lights that reach this surface, for live level lighting where every lightmapped polygon
+	// needs its own list. The centre and radius come from the polygon itself so the query only
+	// sees lights that can matter.
+	if (frame->Device->PackDynamicLighting)
 	{
 		vec3 aabbMin = points[0];
 		vec3 aabbMax = points[0];

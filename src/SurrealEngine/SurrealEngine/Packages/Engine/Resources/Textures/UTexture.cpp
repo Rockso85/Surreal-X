@@ -150,43 +150,8 @@ static bool PackFormat(dds::Format format, TextureFormat& out)
 	}
 }
 
-static bool LoadPackMipmaps(const std::string& path, Array<UnrealMipmap>& mipmaps, TextureFormat& format, int& sizeU, int& sizeV)
-{
-	dds::Image image;
-	std::string error;
-	if (!dds::Load(path, image, error) || image.Mips.empty())
-		return false;
-
-	TextureFormat packFormat = TextureFormat::P8;
-	if (!PackFormat(image.Format, packFormat))
-		return false;
-
-	mipmaps.resize((int)image.Mips.size());
-	for (size_t i = 0; i < image.Mips.size(); i++)
-	{
-		UnrealMipmap& mip = mipmaps[(int)i];
-		mip.Width = image.Mips[i].Width;
-		mip.Height = image.Mips[i].Height;
-		mip.UBits = 0;
-		mip.VBits = 0;
-		mip.Data.resize(image.Mips[i].Data.size());
-		if (!image.Mips[i].Data.empty())
-			memcpy(mip.Data.data(), image.Mips[i].Data.data(), image.Mips[i].Data.size());
-	}
-
-	format = packFormat;
-	sizeU = image.Mips[0].Width;
-	sizeV = image.Mips[0].Height;
-	return true;
-}
-
 void UTexture::ApplyTextureOverrides(const std::string& gameRootFolder)
 {
-	// Switched off with the normal and height maps it feeds.
-	constexpr bool PackOverridesEnabled = false;
-	if (!PackOverridesEnabled)
-		return;
-
 	if (OverridesResolved)
 		return;
 	OverridesResolved = true;
@@ -215,28 +180,10 @@ void UTexture::ApplyTextureOverrides(const std::string& gameRootFolder)
 	const std::string base = root + "/Textures/" + relative;
 	std::error_code ec;
 
-	if (std::filesystem::exists(base + ".bump.dds", ec))
-		BumpMapPath = base + ".bump.dds";
-	if (std::filesystem::exists(base + ".height.dds", ec))
-		HeightMapPath = base + ".height.dds";
-
-	bool haveBump = !BumpMapPath.empty() && LoadPackMipmaps(BumpMapPath, BumpMipmaps, BumpFormat, BumpSizeU, BumpSizeV);
-	bool haveHeight = !HeightMapPath.empty() && LoadPackMipmaps(HeightMapPath, HeightMipmaps, HeightFormat, HeightSizeU, HeightSizeV);
-
-	std::string note;
-	if (haveBump)
-		note += " bump";
-	if (haveHeight)
-		note += " height";
-
 	dds::Image image;
 	std::string error;
 	if (!std::filesystem::exists(base + ".dds", ec) || !dds::Load(base + ".dds", image, error))
-	{
-		if (!note.empty())
-			OverrideNote = "Texture pack: " + exportName + " has" + note + " map(s)";
 		return;
-	}
 
 	TextureFormat format = TextureFormat::P8;
 	if (!PackFormat(image.Format, format) || image.Mips.empty())
@@ -259,5 +206,5 @@ void UTexture::ApplyTextureOverrides(const std::string& gameRootFolder)
 
 	OverrideNote = "Texture pack: " + exportName + " <- " + dds::FormatName(image.Format) + " " +
 		std::to_string(image.Mips[0].Width) + "x" + std::to_string(image.Mips[0].Height) + ", " +
-		std::to_string((int)image.Mips.size()) + " mip(s)" + note;
+		std::to_string((int)image.Mips.size()) + " mip(s)";
 }

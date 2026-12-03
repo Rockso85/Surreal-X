@@ -145,9 +145,8 @@ public:
 	virtual void UpdateTextureRect(TextureInfo& Info, int U, int V, int UL, int VL) = 0;
 
 	// Lights for the actor about to be drawn, for per-pixel lighting. The renderer turns
-	// these into view space itself; ClearPackLighting drops back to vertex lighting.
+	// these into view space itself.
 	virtual void SetPackLighting(const vec3& ambient, float scaleGlow, const vec3* locations, const vec3* colors, const float* invRadiusSquared, int count) { }
-	virtual void ClearPackLighting() { }
 
 	bool ParseCommand(std::string* cmd, const std::string& keyword) { return false; }
 
@@ -187,9 +186,6 @@ public:
 	bool UseDebugLayer = false;
 
 	// External texture pack maps, switched from the console settings page.
-	bool PackNormalMaps = true;
-	bool PackHeightMaps = true;
-	bool PackPerPixel = true;		// shade bump maps from the level's lights
 	bool PackDynamicLighting = false;	// light level geometry live instead of from the lightmap
 	bool PackShadows = true;		// sample the per-light shadow cubes in live lighting
 	virtual void SetGlobalIlluminationEnabled(bool enabled) {}	// may rebuild scene buffers
@@ -211,8 +207,6 @@ public:
 	float WorldDim = 1.0f;
 	// Scales the 2D canvas (HUD, messages) by the same amount; the menu resets it for itself.
 	float CanvasDim = 1.0f;
-	float PackRelief = 0.5f;		// 0..1, scales the parallax depth
-	bool PackTessellation = false;
 	// Tessellation is implemented (hull/domain shaders in Scene.tesc/tese) but the console row is
 	// gone: on hardware the patch draws produced nothing and the level's walls disappeared. Kept
 	// permanently off until there is a way to see the result while working on it.
@@ -220,9 +214,6 @@ public:
 	// height decoded from the pack's own mip) but the console row is gone: on hardware the pack's
 	// height maps pushed vertices around by shading data, so walls swelled unevenly and some bent
 	// inward. Kept permanently off; see docs/NOTES.md before reviving it.
-	bool PackSubdivision = false;
-	int PackSubdivisionBudget = 65536;			// vertices per frame, unused while the flag is off
-	float PackSubdivisionDistance = 1500.0f;	// world units, unused while the flag is off
 };
 
 class RenderDeviceTexture : public CanvasTexture

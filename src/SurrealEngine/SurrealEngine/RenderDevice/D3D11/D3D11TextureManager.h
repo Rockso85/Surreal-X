@@ -16,7 +16,6 @@ public:
 	D3D11CachedTexture* GetTexture(TextureInfo* info, bool masked);
 
 	void ClearCache();
-	int TextureLogs = 0;
 	int GetTexturesInCache() { return (int)(TextureCache[0].size() + TextureCache[1].size()); }
 
 	D3D11CachedTexture* GetNullTexture()

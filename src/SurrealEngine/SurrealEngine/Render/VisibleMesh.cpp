@@ -15,12 +15,6 @@
 
 static void SetActorPackLighting(VisibleFrame* frame, const VertexLight& vertexLight)
 {
-	if (!frame->Device->PackPerPixel)
-	{
-		frame->Device->ClearPackLighting();
-		return;
-	}
-
 	vec3 locations[VertexLight::MaxLights];
 	vec3 colors[VertexLight::MaxLights];
 	float invRadiusSquared[VertexLight::MaxLights];

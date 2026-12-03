@@ -99,183 +99,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			}
 		)";
 	}
-		else if (filename == "shaders/Scene.tesc")
-		{
-			return R"(
-				struct VSOutput
-				{
-					float4 pos : SV_Position;
-					uint flags : PixelFlags;
-					float2 texCoord : PixelTexCoordOne;
-					float2 texCoord2 : PixelTexCoordTwo;
-					float2 texCoord3 : PixelTexCoordThree;
-					float2 texCoord4 : PixelTexCoordFour;
-					float4 color : PixelColor;
-					float3 viewPos : PixelViewPos;
-					float3 viewNormal : PixelViewNormal;
-					float3 objPos : PixelObjPos;
-					uint hitIndex : PixelHitIndex;
-					float nearClipDistance : SV_ClipDistance0;
-				};
-
-				cbuffer PackLights : register(b1)
-				{
-					float4 PackParams;
-					float4 PackAmbient;
-					float4 PackLightPos[8];
-					float4 PackLightColor[8];
-					float4 PackShadow[8];
-					float4 PackShadowWorld[8];
-					float4 UvBounds;
-					float4 TessParams;
-				}
-
-				struct PatchData
-				{
-					float edges[3] : SV_TessFactor;
-					float inside : SV_InsideTessFactor;
-				};
-
-				// Edge length in pixels at 1080p; the real viewport size only scales the number and
-				// the result is clamped.
-				float EdgePixels(float4 a, float4 b)
-				{
-					float2 sa = a.xy / max(a.w, 1e-4) * float2(960.0, 540.0);
-					float2 sb = b.xy / max(b.w, 1e-4) * float2(960.0, 540.0);
-					return length(sa - sb);
-				}
-
-				PatchData PatchConstants(InputPatch<VSOutput, 3> input)
-				{
-					float maxTess = max(TessParams.y, 1.0);
-					float furthest = max(input[0].pos.w, max(input[1].pos.w, input[2].pos.w));
-					// Far surfaces stay a single patch: the relief is invisible there and the
-					// triangles would only cost.
-					float nearFade = saturate(1.0 - (furthest - TessParams.w * 0.5) / max(TessParams.w, 1.0));
-
-					PatchData result;
-					result.edges[0] = max(clamp(EdgePixels(input[1].pos, input[2].pos) / 24.0, 1.0, maxTess) * nearFade, 1.0);
-					result.edges[1] = max(clamp(EdgePixels(input[2].pos, input[0].pos) / 24.0, 1.0, maxTess) * nearFade, 1.0);
-					result.edges[2] = max(clamp(EdgePixels(input[0].pos, input[1].pos) / 24.0, 1.0, maxTess) * nearFade, 1.0);
-					result.inside = max(result.edges[0], max(result.edges[1], result.edges[2]));
-					return result;
-				}
-
-				[domain("tri")]
-				[partitioning("fractional_odd")]
-				[outputtopology("triangle_cw")]
-				[outputcontrolpoints(3)]
-				[patchconstantfunc("PatchConstants")]
-				[maxtessfactor(8.0)]
-				VSOutput main(InputPatch<VSOutput, 3> input, uint id : SV_OutputControlPointID)
-				{
-					return input[id];
-				}
-			)";
-		}
-		else if (filename == "shaders/Scene.tese")
-		{
-			return R"(
-				struct VSOutput
-				{
-					float4 pos : SV_Position;
-					uint flags : PixelFlags;
-					float2 texCoord : PixelTexCoordOne;
-					float2 texCoord2 : PixelTexCoordTwo;
-					float2 texCoord3 : PixelTexCoordThree;
-					float2 texCoord4 : PixelTexCoordFour;
-					float4 color : PixelColor;
-					float3 viewPos : PixelViewPos;
-					float3 viewNormal : PixelViewNormal;
-					float3 objPos : PixelObjPos;
-					uint hitIndex : PixelHitIndex;
-					float nearClipDistance : SV_ClipDistance0;
-				};
-
-				cbuffer Uniforms
-				{
-					float4x4 ObjectToProjection;
-					float4x4 ObjectToView;
-					float4 NearClip;
-					uint HitIndex;
-					uint Padding1, Padding2, Padding3;
-				}
-
-				cbuffer PackLights : register(b1)
-				{
-					float4 PackParams;
-					float4 PackAmbient;
-					float4 PackLightPos[8];
-					float4 PackLightColor[8];
-					float4 PackShadow[8];
-					float4 PackShadowWorld[8];
-					float4 UvBounds;
-					float4 TessParams;
-				}
-
-				SamplerState samplerTexHeight : register(s5);
-				Texture2D texHeight : register(t5);
-
-				struct PatchData
-				{
-					float edges[3] : SV_TessFactor;
-					float inside : SV_InsideTessFactor;
-				};
-
-				[domain("tri")]
-				VSOutput main(PatchData data, float3 bary : SV_DomainLocation, const OutputPatch<VSOutput, 3> patch)
-				{
-					VSOutput output;
-					output.pos = patch[0].pos * bary.x + patch[1].pos * bary.y + patch[2].pos * bary.z;
-					output.flags = patch[0].flags;
-					output.texCoord = patch[0].texCoord * bary.x + patch[1].texCoord * bary.y + patch[2].texCoord * bary.z;
-					output.texCoord2 = patch[0].texCoord2 * bary.x + patch[1].texCoord2 * bary.y + patch[2].texCoord2 * bary.z;
-					output.texCoord3 = patch[0].texCoord3 * bary.x + patch[1].texCoord3 * bary.y + patch[2].texCoord3 * bary.z;
-					output.texCoord4 = patch[0].texCoord4 * bary.x + patch[1].texCoord4 * bary.y + patch[2].texCoord4 * bary.z;
-					output.color = patch[0].color * bary.x + patch[1].color * bary.y + patch[2].color * bary.z;
-					output.viewPos = patch[0].viewPos * bary.x + patch[1].viewPos * bary.y + patch[2].viewPos * bary.z;
-					output.viewNormal = patch[0].viewNormal * bary.x + patch[1].viewNormal * bary.y + patch[2].viewNormal * bary.z;
-					output.hitIndex = patch[0].hitIndex;
-					output.nearClipDistance = patch[0].nearClipDistance * bary.x + patch[1].nearClipDistance * bary.y + patch[2].nearClipDistance * bary.z;
-
-					float3 objPos = patch[0].objPos * bary.x + patch[1].objPos * bary.y + patch[2].objPos * bary.z;
-
-					// Height map, centred on the pack's mean so flat areas stay where they are, times a
-					// fade that reaches zero at the surface's own UV edges. Without the fade, two
-					// surfaces meeting at an edge would be displaced differently and crack apart.
-					float height = saturate((texHeight.SampleLevel(samplerTexHeight, output.texCoord, 0).r - 0.2) * 1.7) - 0.52;
-					float2 edgeDistance = min(output.texCoord - UvBounds.xy, UvBounds.zw - output.texCoord);
-					float2 fadeWidth = max((UvBounds.zw - UvBounds.xy) * 0.04, 1e-4);
-					float fade = saturate(min(edgeDistance.x / fadeWidth.x, edgeDistance.y / fadeWidth.y));
-
-					// Object space normal of this triangle, flipped towards the eye so the relief is
-					// raised rather than pushed in.
-					float3 p0 = patch[0].objPos;
-					float3 p1 = patch[1].objPos;
-					float3 p2 = patch[2].objPos;
-					float3 edgeA = p1 - p0;
-					float3 edgeB = p2 - p0;
-					float3 edgeNormal = cross(edgeA, edgeB);
-					float edgeLength = dot(edgeNormal, edgeNormal);
-					float3 normal = edgeLength > 1e-12 ? edgeNormal * rsqrt(edgeLength) : float3(0.0, 0.0, 0.0);
-					float3 centre = patch[0].viewPos + patch[1].viewPos + patch[2].viewPos;
-					if (dot(mul((float3x3)ObjectToView, normal), centre) > 0.0)
-						normal = -normal;
-
-					// Bounded: whatever reaches this point, a surface can move by at most a few
-					// units, so a bad parameter shows up as flat geometry, never as a vanished level.
-					float nearFade = saturate((length(output.viewPos) - 96.0) / 256.0);
-					float offset = clamp(height * fade, -1.0, 1.0) * min(max(TessParams.z, 0.0), 2.0) * nearFade;
-					float3 displaced = objPos + normal * offset;
-					float4 viewPosition = mul(ObjectToView, float4(displaced, 1.0));
-					output.objPos = displaced;
-					output.viewPos = viewPosition.xyz;
-					output.nearClipDistance = dot(NearClip, viewPosition);
-					output.pos = mul(ObjectToProjection, float4(displaced, 1.0));
-					return output;
-				}
-			)";
-		}
 	else if (filename == "shaders/Scene.frag")
 	{
 		return R"(
@@ -308,20 +131,16 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			SamplerState samplerTexLightmap;
 			SamplerState samplerTexMacro;
 			SamplerState samplerTexDetail;
-			SamplerState samplerTexBump;
-			SamplerState samplerTexHeight;
 
 			Texture2D tex;
 			Texture2D texLightmap;
 			Texture2D texMacro;
 			Texture2D texDetail;
-			Texture2D texBump;
-			Texture2D texHeight;
 
 			// Real level lights for the surface being drawn, in view space. Filled per draw.
 			cbuffer PackLights : register(b1)
 			{
-				float4 PackParams;		// x lights, y mode, z relief scale, w per-pixel lighting
+				float4 PackParams;		// x lights
 				float4 PackAmbient;		// rgb ambient, a scale glow
 				float4 PackLightPos[8];
 				float4 PackLightColor[8];
@@ -385,27 +204,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			}
 
 
-			float packHeight(float2 uv, float2 uvDx, float2 uvDy)
-			{
-				// The pack's height maps only cover about 0.2 to 0.75; stretching that to 0..1
-				// gives the march a usable range.
-				return saturate((texHeight.SampleGrad(samplerTexHeight, uv, uvDx, uvDy).r - 0.2) * 1.7);
-			}
-
-			float3 packTangentNormal(float2 uv, float2 uvDx, float2 uvDy)
-			{
-				// The pack's maps are gentle (red and green sit close to 128), so the slope is
-				// doubled before the frame is rebuilt, otherwise the relief barely reads.
-				float2 xy = clamp((texBump.SampleGrad(samplerTexBump, uv, uvDx, uvDy).rg * 2.0 - 1.0) * 1.5, -1.0, 1.0);
-				return float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
-			}
-
-			float3 packNormal(float2 uv, float3 tangent, float3 bitangent, float3 normal, float2 uvDx, float2 uvDy)
-			{
-				float3 tangentNormal = packTangentNormal(uv, uvDx, uvDy);
-				return normalize(tangent * tangentNormal.x + bitangent * tangentNormal.y + normal * tangentNormal.z);
-			}
-
 			Output main(Input input)
 			{
 				Output output;
@@ -414,89 +212,17 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float oneXBlending = (input.flags & 64) != 0 ? 1.0 : 2.0;
 
 
-				bool hasBump = (input.flags & 128) != 0;
-				bool hasHeight = (input.flags & 256) != 0;
 				bool liveLighting = (input.flags & 2048) != 0;
 
 				float2 uv = input.texCoord;
-				// Derivatives of the untouched texture coordinates. The parallax shifts uv inside a
-				// loop with a per-pixel trip count, and implicit derivatives taken after that jump
-				// between pixels and select the coarsest mip, which smears the whole texture.
 				float2 uvDx = ddx(input.texCoord);
 				float2 uvDy = ddy(input.texCoord);
-				float3 toEye = normalize(-input.viewPos);
 				float3 tangent, bitangent, viewNormal;
-				if (hasBump || hasHeight || liveLighting)
+				if (liveLighting)
 					packFrame(input.viewPos, uv, tangent, bitangent, viewNormal);
-
-				// At 0% the pack must be invisible: no march at all, the wall is vanilla.
-				// Offset mapping: one height sample, shifted along the view ray by how far the
-				// texel sits from the surface average. The occlusion march this replaces always
-				// found a hit (its last step compares against zero), so the low parts of the map -
-				// the mortar - slid by almost the full depth while the bricks stayed put, and the
-				// whole texture appeared to swim as soon as the slider left zero.
-				if (hasHeight && PackParams.y > 0.001)
-				{
-					float3 eyeTangent = float3(dot(toEye, tangent), dot(toEye, bitangent), dot(toEye, viewNormal));
-					float reliefScale = PackParams.z;
-					float2 depthDir = (eyeTangent.xy / max(eyeTangent.z, 0.3)) * reliefScale;
-					float depthLength = length(depthDir);
-					if (depthLength > reliefScale)
-						depthDir *= reliefScale / max(depthLength, 1e-5);
-					depthDir *= saturate(1.0 - input.pos.w / 2500.0);	// fade out at range, it only shimmers there
-					float height = packHeight(uv, uvDx, uvDy);
-					uv += depthDir * (height - 0.5) * 2.0;
-				}
 
 				output.outColor = darkClamp(tex.SampleGrad(samplerTex, uv, uvDx, uvDy)) * input.color;
 				output.outColor.rgb *= actorXBlending;
-
-				if (hasBump)
-				{
-					float3 bumpNormal = packNormal(uv, tangent, bitangent, viewNormal, uvDx, uvDy);
-					float shade = 1.0;	// with per-pixel lighting off the relief keeps its baked shading
-					if (PackParams.w >= 0.5 && PackParams.y > 0.001)
-					{
-						// Shade the relief from the level's own lights, so a torch lights the side of
-						// a brick that faces it. The baked lightmap stays the diffuse term and only
-						// the ratio between the bent and the flat normal is applied, so shadows and
-						// brightness survive.
-						float litBump = 0.0;
-						float litFlat = 0.0;
-						int numLights = (int)PackParams.x;
-						for (int i = 0; i < numLights; i++)
-						{
-							float3 lightVector = PackLightPos[i].xyz - input.viewPos;
-							float lenSqr = dot(lightVector, lightVector);
-							float distSqr = lenSqr * PackLightPos[i].w;
-							if (distSqr >= 1.0)
-								continue;
-
-							float attenuation = lightFalloff(distSqr);
-							float3 lightDir = lightVector * rsqrt(max(lenSqr, 1e-6));
-							float weight = PackLightColor[i].r + PackLightColor[i].g + PackLightColor[i].b;
-							litBump += weight * attenuation * saturate(dot(bumpNormal, lightDir));
-							litFlat += weight * attenuation * saturate(dot(viewNormal, lightDir));
-						}
-
-						if (litFlat > 0.001)
-						{
-							shade = litBump / litFlat;
-						}
-						else
-						{
-							// Nothing reaches this surface. Unreal's lighting is mostly baked into the
-							// lightmap, so inventing a light here just paints false shading over a
-							// vanilla-looking wall; leave it as the lightmap has it.
-							shade = 1.0;
-						}
-					}
-
-					// The slider is the strength of the whole effect: at 0% the surface is exactly as
-					// vanilla, and only real lights bend the relief above that.
-					float reliefStrength = saturate(PackParams.y * PackParams.y) * 0.6;
-					output.outColor.rgb *= lerp(1.0, clamp(shade, 0.85, 1.25), reliefStrength);
-				}
 
 				if ((input.flags & 512) != 0)
 				{

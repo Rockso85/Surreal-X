@@ -48,7 +48,6 @@ static UINT GetSwapChainFlags(bool allowTearing)
 #endif
 }
 
-
 D3D11RenderDevice::D3D11RenderDevice(Widget* InViewport)
 {
 	Viewport = InViewport;
@@ -945,45 +944,6 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 	}
 }
 
-void D3D11RenderDevice::CreateTessellationShaders()
-{
-	// Hull and domain shaders need feature level 11_0. Anything lower keeps the flat path and
-	// the console row simply has no effect.
-	if (FeatureLevel < D3D_FEATURE_LEVEL_11_0)
-	{
-		LogMessage("D3D11Drv: tessellation unavailable (feature level below 11_0)");
-		return;
-	}
-
-	std::vector<uint8_t> hullBytecode;
-	std::vector<uint8_t> domainBytecode;
-	try
-	{
-		hullBytecode = CompileHlsl("shaders/Scene.tesc", "hs");
-		domainBytecode = CompileHlsl("shaders/Scene.tese", "ds");
-	}
-	catch (const std::exception& e)
-	{
-		// A shader error must not stop the game from starting; the pack just stays flat.
-		LogMessage(std::string("D3D11Drv: tessellation shaders failed to build: ") + e.what());
-		return;
-	}
-
-	HRESULT result = Device->CreateHullShader(hullBytecode.data(), hullBytecode.size(), nullptr, ScenePass.HullShader.TypedInitPtr());
-	ThrowIfFailed(result, "CreateHullShader(ScenePass.HullShader) failed");
-	SetDebugName(ScenePass.HullShader, "ScenePass.HullShader");
-
-	result = Device->CreateDomainShader(domainBytecode.data(), domainBytecode.size(), nullptr, ScenePass.DomainShader.TypedInitPtr());
-	ThrowIfFailed(result, "CreateDomainShader(ScenePass.DomainShader) failed");
-	SetDebugName(ScenePass.DomainShader, "ScenePass.DomainShader");
-}
-
-void D3D11RenderDevice::ClearTessellationStages()
-{
-	Context->HSSetShader(nullptr, nullptr, 0);
-	Context->DSSetShader(nullptr, nullptr, 0);
-}
-
 void D3D11RenderDevice::CreateScenePass()
 {
 	std::vector<D3D11_INPUT_ELEMENT_DESC> elements =
@@ -1003,7 +963,6 @@ void D3D11RenderDevice::CreateScenePass()
 	CreatePixelShader(ScenePass.PixelShaderAlphaTest, "ScenePass.PixelShaderAlphaTest", "shaders/Scene.frag", { "ALPHATEST" });
 	CreatePixelShader(ScenePass.PixelShaderDepthClear, "ScenePass.PixelShaderDepthClear", "shaders/Scene.frag", { "DEPTHCLEAR" });
 
-	CreateTessellationShaders();
 
 	CreateSceneSamplers();
 
@@ -2149,9 +2108,6 @@ void D3D11RenderDevice::CreatePresentPass()
 void D3D11RenderDevice::Flush(bool AllowPrecache)
 {
 	DrawBatches();
-	SurfaceLogs = 0;	// a new map logs its own surfaces
-	CentreLogs = 0;
-	CentreLastName.clear();
 
 	ClearTextureCache();
 
@@ -2265,7 +2221,6 @@ void D3D11RenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenClea
 	Context->IASetVertexBuffers(0, 1, vertexBuffers, &stride, &offset);
 	Context->IASetIndexBuffer(ScenePass.IndexBuffer, DXGI_FORMAT_R32_UINT, 0);
 	Context->IASetInputLayout(ScenePass.InputLayout);
-	ClearTessellationStages();
 	Context->VSSetShader(ScenePass.VertexShader, nullptr, 0);
 	Context->VSSetConstantBuffers(0, 1, cbs);
 
@@ -2398,7 +2353,6 @@ void D3D11RenderDevice::Unlock(bool Blit)
 		Context->IASetVertexBuffers(0, 1, vertexBuffers, &stride, &offset);
 		Context->IASetInputLayout(PresentPass.PPStepLayout);
 		Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-		ClearTessellationStages();
 		Context->VSSetShader(PresentPass.PPStep, nullptr, 0);
 		Context->RSSetState(PresentPass.RasterizerState);
 		Context->PSSetShader(PresentPass.Present[presentShader], nullptr, 0);
@@ -2428,8 +2382,6 @@ void D3D11RenderDevice::Unlock(bool Blit)
 		Batch.Lightmap = nullptr;
 		Batch.Detailtex = nullptr;
 		Batch.Macrotex = nullptr;
-		Batch.Bumpmap = nullptr;
-		Batch.Heightmap = nullptr;
 		Batch.SceneIndexStart = 0;
 
 		UpdateLODBias();
@@ -2466,7 +2418,6 @@ void D3D11RenderDevice::Unlock(bool Blit)
 			Context->IASetVertexBuffers(0, 1, vertexBuffers, &stride, &offset);
 			Context->IASetInputLayout(PresentPass.PPStepLayout);
 			Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-			ClearTessellationStages();
 		Context->VSSetShader(PresentPass.PPStep, nullptr, 0);
 			Context->RSSetState(PresentPass.RasterizerState);
 			Context->PSSetShader(PresentPass.HitResolve, nullptr, 0);
@@ -2574,43 +2525,6 @@ void D3D11RenderDevice::SetHitLocation()
 	Context->UpdateSubresource(ScenePass.ConstantBuffer, 0, nullptr, &SceneConstants, 0, 0);
 }
 
-
-D3D11CachedTexture* D3D11RenderDevice::GetPackTexture(TextureInfo* base, bool bump)
-{
-	// Normal and height maps off: they were what painted the pale floor, not the placeholder
-	// surfaces. With this returning the dummy texture the shader gets no bump and no height map,
-	// so no relief, parallax or pack shading runs at all.
-	constexpr bool PackMapsEnabled = false;
-	if (!PackMapsEnabled)
-		return nulltex;
-
-	if (bump ? !PackNormalMaps : !PackHeightMaps)
-		return nulltex;
-
-	UTexture* tex = base ? base->Texture : nullptr;
-	if (!tex)
-		return nulltex;
-
-	Array<UnrealMipmap>& mipmaps = bump ? tex->BumpMipmaps : tex->HeightMipmaps;
-	if (mipmaps.empty())
-		return nulltex;
-
-	// Reuse the normal upload path by describing the pack image with a TextureInfo of
-	// its own. The high bit keeps these ids apart from real engine texture cache ids.
-	TextureInfo info;
-	info.CacheID = (((uint64_t)(uintptr_t)tex) << 1 | (bump ? 1 : 0)) | 0x8000000000000000ull;
-	info.Texture = nullptr;
-	info.UScale = base->UScale;
-	info.VScale = base->VScale;
-	info.Pan = base->Pan;
-	info.Format = bump ? tex->BumpFormat : tex->HeightFormat;
-	info.USize = bump ? tex->BumpSizeU : tex->HeightSizeU;
-	info.VSize = bump ? tex->BumpSizeV : tex->HeightSizeV;
-	info.NumMips = (int)mipmaps.size();
-	info.Mips = mipmaps.data();
-	return Textures->GetTexture(&info, false);
-}
-
 // ---------------------------------------------------------------------------
 // CPU geometry relief
 //
@@ -2671,94 +2585,7 @@ namespace
 	// Bilinear lookups into a pack height map, in the same 0..1 range the pixel shader gets
 	// from texHeight. Only the formats these packs ship heights in are decoded; anything else
 	// leaves the surface flat instead of guessing at the data.
-	struct PackHeightSampler
-	{
-		const uint8_t* Data = nullptr;
-		size_t Size = 0;
-		int Width = 0;
-		int Height = 0;
-		int BlockBytes = 0;		// 0 = four bytes per texel (BGRA8)
-		int ChannelOffset = 0;
-		bool ColourBlocks = false;	// BC1/BC2: red comes out of an RGB565 block
-
-		bool Valid() const { return Data && Width > 0 && Height > 0; }
-
-		float Texel(int x, int y) const
-		{
-			if (x < 0) x = 0; else if (x >= Width) x = Width - 1;
-			if (y < 0) y = 0; else if (y >= Height) y = Height - 1;
-			if (BlockBytes == 0)
-				return Data[((size_t)y * Width + x) * 4 + 2] / 255.0f;
-
-			size_t blocksWide = (size_t)((Width + 3) / 4);
-			size_t offset = ((size_t)(y / 4) * blocksWide + (size_t)(x / 4)) * (size_t)BlockBytes + (size_t)ChannelOffset;
-			if (offset + 8 > Size)
-				return 0.0f;
-			if (ColourBlocks)
-				return DecodeBC1RedTexel(Data + offset, x & 3, y & 3);
-			return DecodeAlphaTexel(Data + offset, x & 3, y & 3);
-		}
-
-		float Sample(float u, float v) const
-		{
-			// Wrapped the way the sampler wraps, so a wall that tiles its texture tiles its
-			// height as well instead of smearing one column of the map across the surface.
-			float x = (u - std::floor(u)) * Width - 0.5f;
-			float y = (v - std::floor(v)) * Height - 0.5f;
-			int x0 = (int)std::floor(x);
-			int y0 = (int)std::floor(y);
-			float fx = x - x0;
-			float fy = y - y0;
-			float h00 = Texel(x0, y0);
-			float h10 = Texel(x0 + 1, y0);
-			float h01 = Texel(x0, y0 + 1);
-			float h11 = Texel(x0 + 1, y0 + 1);
-			return (h00 * (1.0f - fx) + h10 * fx) * (1.0f - fy) + (h01 * (1.0f - fx) + h11 * fx) * fy;
-		}
-	};
-
-	bool GetPackHeightSampler(const UTexture* tex, PackHeightSampler& sampler)
-	{
-		if (!tex || tex->HeightMipmaps.empty())
-			return false;
-
-		const UnrealMipmap& mip = tex->HeightMipmaps[0];
-		if (mip.Data.empty())
-			return false;
-
-		sampler.Data = mip.Data.data();
-		sampler.Size = (size_t)mip.Data.size();
-		sampler.Width = mip.Width;
-		sampler.Height = mip.Height;
-		switch (tex->HeightFormat)
-		{
-		case TextureFormat::BC1: sampler.BlockBytes = 8; sampler.ChannelOffset = 0; sampler.ColourBlocks = true; break;
-		case TextureFormat::BC2: sampler.BlockBytes = 16; sampler.ChannelOffset = 8; sampler.ColourBlocks = true; break;
-		case TextureFormat::BC3: sampler.BlockBytes = 16; sampler.ChannelOffset = 8; break;
-		case TextureFormat::BC4: sampler.BlockBytes = 8; sampler.ChannelOffset = 0; break;
-		case TextureFormat::BC5: sampler.BlockBytes = 16; sampler.ChannelOffset = 0; break;
-		case TextureFormat::BGRA8: sampler.BlockBytes = 0; sampler.ChannelOffset = 0; break;
-		default: return false;
-		}
-		return sampler.Valid();
-	}
-
-	const char* PackFormatName(TextureFormat format)
-	{
-		switch (format)
-		{
-		case TextureFormat::BC1: return "BC1";
-		case TextureFormat::BC2: return "BC2";
-		case TextureFormat::BC3: return "BC3";
-		case TextureFormat::BC4: return "BC4";
-		case TextureFormat::BC5: return "BC5";
-		case TextureFormat::BC7: return "BC7";
-		case TextureFormat::BGRA8: return "BGRA8";
-		default: return "an unknown format";
-		}
-	}
-
-	void WriteSurfaceVertex(D3D11SceneVertex* vptr, const vec3& point, const SurfaceVertexMapping& mapping, uint32_t flags, const vec4& color)
+				void WriteSurfaceVertex(D3D11SceneVertex* vptr, const vec3& point, const SurfaceVertexMapping& mapping, uint32_t flags, const vec4& color)
 	{
 		float u = dot(mapping.XAxis, point);
 		float v = dot(mapping.YAxis, point);
@@ -2779,59 +2606,6 @@ namespace
 	}
 }
 
-// True when the crosshair ray passes through this polygon. Used only to name the surface the player
-// is looking at, so an exact geometry test is preferable to guessing from draw order.
-bool D3D11RenderDevice::RayHitsViewCentre(const vec3* verts, uint32_t count, float& outDistance)
-{
-	if (count < 3)
-		return false;
-
-	const mat4& worldToView = CurrentFrame ? CurrentFrame->WorldToView : SceneConstants.ObjectToView;
-	auto toView = [&](const vec3& p)
-	{
-		vec4 v = worldToView * vec4(p, 1.0f);
-		return vec3(v.x, v.y, v.z);
-	};
-
-	vec3 n(0.0f, 0.0f, 0.0f);
-	for (uint32_t i = 0; i < count; i++)
-	{
-		vec3 a = toView(verts[i]);
-		vec3 b = toView(verts[(i + 1) % count]);
-		n.x += (a.y - b.y) * (a.z + b.z);
-		n.y += (a.z - b.z) * (a.x + b.x);
-		n.z += (a.x - b.x) * (a.y + b.y);
-	}
-	if (length(n) < 1e-6f)
-		return false;
-
-	// The centre ray leaves the camera along z in view space; the sign convention is not worth
-	// guessing at, so take the plane's distance on either side and let the caller keep the nearest.
-	float denom = dot(n, vec3(0.0f, 0.0f, 1.0f));
-	if (std::abs(denom) < 1e-6f)
-		return false;
-	vec3 hit = vec3(0.0f, 0.0f, dot(n, toView(verts[0])) / denom);
-
-	vec3 an(std::abs(n.x), std::abs(n.y), std::abs(n.z));
-	int drop = an.x > an.y ? (an.x > an.z ? 0 : 2) : (an.y > an.z ? 1 : 2);
-	auto flat = [drop](const vec3& p) { return drop == 0 ? vec2(p.y, p.z) : (drop == 1 ? vec2(p.x, p.z) : vec2(p.x, p.y)); };
-	vec2 h = flat(hit);
-	bool pos = false, neg = false;
-	for (uint32_t i = 0; i < count; i++)
-	{
-		vec2 a = flat(toView(verts[i]));
-		vec2 b = flat(toView(verts[(i + 1) % count]));
-		float c = (b.x - a.x) * (h.y - a.y) - (b.y - a.y) * (h.x - a.x);
-		if (c > 1e-4f) pos = true;
-		else if (c < -1e-4f) neg = true;
-		if (pos && neg)
-			return false;
-	}
-
-	outDistance = std::abs(hit.z);
-	return true;
-}
-
 void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& Facet)
 {
 	uint32_t PolyFlags = ApplyPrecedenceRules(Surface.PolyFlags);
@@ -2844,49 +2618,12 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 	info.detailtex = Textures->GetTexture(Surface.DetailTexture, false);
 	info.fogmap = (Surface.FogMap && Surface.FogMap->NumMips > 0 && !Surface.FogMap->Mips[0].Data.empty()) ?
 		Textures->GetTexture(Surface.FogMap, false) : nulltex;
-	info.bumpmap = GetPackTexture(Surface.Texture, true);
-	info.heightmap = GetPackTexture(Surface.Texture, false);
-	// The CPU subdivision samples the same map from its decoded mip.
-	info.heighttex = Surface.Texture ? Surface.Texture->Texture : nullptr;
-
-	// What each surface is actually drawn with. A pale surface is either a texture, the lightmap,
-	// the fog map or a macro texture, and these fields say which of them a given texture uses.
-	if (SurfaceLogs < 120 && Surface.Texture && Surface.Texture->Texture)
-	{
-		// Newell normal and area of the polygon in world space, so the floor can be picked out.
-		vec3 n(0.0f, 0.0f, 0.0f);
-		for (uint32_t i = 0; i < Facet.VertexCount; i++)
-		{
-			const vec3& a = Facet.Vertices[i];
-			const vec3& b = Facet.Vertices[(i + 1) % Facet.VertexCount];
-			n.x += (a.y - b.y) * (a.z + b.z);
-			n.y += (a.z - b.z) * (a.x + b.x);
-			n.z += (a.x - b.x) * (a.y + b.y);
-		}
-		float nlength = length(n);
-		if (nlength > 1e-6f)
-		{
-			SurfaceLogs++;
-			LogMessage("surface: " + Surface.Texture->Texture->Name.ToString() +
-				" area " + std::to_string((int)(nlength * 0.5f)) +
-				" up " + ((n.z / nlength) > 0.6f ? "yes" : "no") +
-				" fog " + (info.fogmap != nulltex ? "yes" : "no") +
-				" lmap " + (info.lightmap != nulltex ? "yes" : "no") +
-				" macro " + (info.macrotex != nulltex ? "yes" : "no") +
-				" detail " + (info.detailtex != nulltex ? "yes" : "no") +
-				" bump " + (info.bumpmap != nulltex ? "yes" : "no") +
-				" height " + (info.heightmap != nulltex ? "yes" : "no"));
-		}
-	}
 
 	// Lights arrive in world space and are shaded in view space, where the shader already
 	// builds its normal frame from screen space derivatives.
 	info.packlights = {};
 	int lightCount = Surface.NumLights < SurfaceInfo::MaxSurfaceLights ? Surface.NumLights : SurfaceInfo::MaxSurfaceLights;
-	// z carries the relief slider (0..1 mapped to a UV range), w the per-pixel switch.
-	// y scales how strongly the relief is shaded (and therefore how far vanilla the walls are),
-	// z how deep the parallax goes, w whether the level's lights are used at all.
-	info.packlights.Params = vec4((float)lightCount, PackRelief, 0.001f + 0.011f * PackRelief * PackRelief, PackPerPixel ? 1.0f : 0.0f);
+	info.packlights.Params = vec4((float)lightCount, 0.0f, 0.0f, 0.0f);
 	// Live level lighting starts from the zone's ambient, exactly as the lightmap bake does.
 	info.packlights.Ambient = vec4(Surface.Ambient, 1.0f);
 	for (int i = 0; i < SurfaceInfo::MaxSurfaceLights; i++)
@@ -2915,59 +2652,11 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 			ShadowSlicesAssigned++;
 		}
 	}
-	// Tessellation needs the surface's own UV rectangle: the displacement fades to zero at
-	// its edges, otherwise neighbouring surfaces would open cracks along every seam.
-	info.packlights.UvBounds = vec4(0.0f, 0.0f, 1.0f, 1.0f);
-	info.packlights.Tess = vec4(0.0f);
-	if (PackTessellation && info.heightmap != nulltex && Facet.VertexCount >= 3)
-	{
-		vec3 xaxis = Facet.MapCoords.XAxis;
-		vec3 yaxis = Facet.MapCoords.YAxis;
-		float UPan = dot(xaxis, Facet.MapCoords.Origin) + info.tex->PanX;
-		float VPan = dot(yaxis, Facet.MapCoords.Origin) + info.tex->PanY;
-		float umin = 1e30f, umax = -1e30f, vmin = 1e30f, vmax = -1e30f;
-		for (uint32_t i = 0; i < Facet.VertexCount; i++)
-		{
-			float u = (dot(xaxis, Facet.Vertices[i]) - UPan) * info.tex->UMult;
-			float v = (dot(yaxis, Facet.Vertices[i]) - VPan) * info.tex->VMult;
-			if (u < umin) umin = u;
-			if (u > umax) umax = u;
-			if (v < vmin) vmin = v;
-			if (v > vmax) vmax = v;
-		}
-		info.packlights.UvBounds = vec4(umin, vmin, umax, vmax);
-		info.packlights.Tess = vec4(1.0f, 8.0f, 1.0f + 3.0f * PackRelief, 1600.0f);
-	}
-
 	info.editorcolor = nullptr;
 	if (Surface.DetailTexture && Surface.FogMap) info.detailtex = nulltex;
 
 	if (info.fogmap != nulltex)
 		info.detailtex = info.fogmap;
-
-
-	// What the crosshair is pointing at, named. This is the surface in the screenshots.
-	if (CentreLogs < 40 && Surface.Texture && Surface.Texture->Texture)
-	{
-		float centreDistance = 0.0f;
-		if (RayHitsViewCentre(Facet.Vertices, Facet.VertexCount, centreDistance))
-		{
-			std::string centreName = Surface.Texture->Texture->Name.ToString();
-			if (centreName != CentreLastName)
-			{
-				CentreLogs++;
-				CentreLastName = centreName;
-				LogMessage("centre: " + centreName +
-					" dist " + std::to_string((int)centreDistance) +
-					" fog " + (info.fogmap != nulltex ? "yes" : "no") +
-					" lmap " + (info.lightmap != nulltex ? "yes" : "no") +
-					" macro " + (info.macrotex != nulltex ? "yes" : "no") +
-					" detail " + (info.detailtex != nulltex ? "yes" : "no") +
-					" bump " + (info.bumpmap != nulltex ? "yes" : "no") +
-					" flags " + std::to_string(PolyFlags));
-			}
-		}
-	}
 
 	SetPipeline(PolyFlags, false);
 	SetDescriptorSet(PolyFlags, info);
@@ -2988,8 +2677,6 @@ void D3D11RenderDevice::DrawComplexSurfaceFaces(const ComplexSurfaceInfo& info)
 	if (info.detailtex != nulltex && info.fogmap == nulltex) flags |= 4;
 	if (info.fogmap != nulltex) flags |= 8;
 	if (LightMode == 1) flags |= 64;
-	if (info.bumpmap != nulltex) flags |= 128;
-	if (info.heightmap != nulltex) flags |= 256;
 	// Live level lighting replaces the lightmap rather than adding to it: the shader evaluates
 	// the same lights and ambient the bake used, so applying both would count them twice.
 	if (PackDynamicLighting && info.lightmap != nulltex)
@@ -3030,7 +2717,6 @@ void D3D11RenderDevice::DrawComplexSurfaceFaces(const ComplexSurfaceInfo& info)
 	// displaced ones included. A refusal - no usable height map, out of budget, too far away -
 	// falls through to the plain polygon below, so the worst case is flat geometry and never a
 	// missing surface.
-	if (PackSubdivision && DrawSubdividedSurfaceFaces(info, mapping, flags, color))
 		return;
 
 	auto pts = info.facet->Vertices;
@@ -3056,242 +2742,6 @@ void D3D11RenderDevice::DrawComplexSurfaceFaces(const ComplexSurfaceInfo& info)
 
 		UseVertices(vcount, icount);
 	}
-}
-
-bool D3D11RenderDevice::DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& info, const SurfaceVertexMapping& mapping, uint32_t flags, const vec4& color)
-{
-	if (!PackHeightMaps || PackRelief <= 0.001f || info.heightmap == nulltex)
-		return false;
-
-	const uint32_t vcount = info.facet->VertexCount;
-	if (vcount < 3)
-		return false;
-
-	// A surface that needs more vertices than one ring buffer holds would be dropped by
-	// ReserveVertices, and a dropped surface is a hole in the level. Cap it instead.
-	const int MaxSurfaceVertices = 3072;
-	const uint32_t MaxBorderEdges = 32;
-	if (vcount > MaxBorderEdges)
-		return false;
-
-	PackHeightSampler sampler;
-	if (!GetPackHeightSampler(info.heighttex, sampler))
-	{
-		if (!SubdivisionUnsupportedLogged && info.heighttex && !info.heighttex->HeightMipmaps.empty())
-		{
-			SubdivisionUnsupportedLogged = true;
-			LogMessage(std::string("D3D11Drv: geometry relief cannot read this height map, this pack uses ") +
-				PackFormatName(info.heighttex->HeightFormat) + " - those surfaces stay flat");
-		}
-		SubdivisionSkipped++;
-		return false;
-	}
-
-	const vec3* pts = info.facet->Vertices;
-
-	// Distance gate. The relief is about a unit deep, so past a few hundred units it is below
-	// what a pixel can show and the surface keeps its plain polygon.
-	vec3 centroid(0.0f, 0.0f, 0.0f);
-	for (uint32_t i = 0; i < vcount; i++)
-	{
-		centroid.x += pts[i].x;
-		centroid.y += pts[i].y;
-		centroid.z += pts[i].z;
-	}
-	centroid = centroid * (1.0f / (float)vcount);
-
-	vec4 centroidView = SceneConstants.ObjectToView * vec4(centroid, 1.0f);
-	float centreDistance = length(vec3(centroidView.x, centroidView.y, centroidView.z));
-	if (centreDistance > PackSubdivisionDistance)
-		return false;
-
-	// The polygon's plane. The displacement follows its normal, oriented towards the camera so
-	// bricks stand out of a wall instead of sinking into it.
-	vec3 edge1 = pts[1] - pts[0];
-	vec3 edge2 = pts[2] - pts[0];
-	vec3 planeNormal = cross(edge1, edge2);
-	float planeLength = length(planeNormal);
-	if (planeLength < 1e-4f)
-		return false;
-	planeNormal = planeNormal * (1.0f / planeLength);
-
-	vec4 normalView = SceneConstants.ObjectToView * vec4(planeNormal, 0.0f);
-	if (normalView.x * centroidView.x + normalView.y * centroidView.y + normalView.z * centroidView.z > 0.0f)
-		planeNormal = planeNormal * -1.0f;
-
-	// A 2D frame in the polygon's plane, and the polygon's border as half planes. A displaced
-	// edge would tear away from the neighbouring surface, which only shares the corner
-	// vertices, so the displacement fades to zero over the last few units before the border.
-	vec3 axisU = normalize(edge1);
-	vec3 axisV = cross(planeNormal, axisU);
-
-	vec2 borderNormal[MaxBorderEdges];
-	float borderOffset[MaxBorderEdges];
-	vec2 centroid2(dot(centroid - pts[0], axisU), dot(centroid - pts[0], axisV));
-	for (uint32_t i = 0; i < vcount; i++)
-	{
-		vec2 a2(dot(pts[i] - pts[0], axisU), dot(pts[i] - pts[0], axisV));
-		vec2 b2(dot(pts[(i + 1) % vcount] - pts[0], axisU), dot(pts[(i + 1) % vcount] - pts[0], axisV));
-		vec2 dir = b2 - a2;
-		vec2 n = normalize(vec2(dir.y, -dir.x));
-		if (n.x * (centroid2.x - a2.x) + n.y * (centroid2.y - a2.y) < 0.0f)
-			n = n * -1.0f;
-		borderNormal[i] = n;
-		borderOffset[i] = n.x * a2.x + n.y * a2.y;
-	}
-
-	// One level for the whole surface: a level per triangle would put T-junctions along the
-	// fan's inner edges. The spacing is set by the texture, not by distance: an Unreal texture
-	// scale is its size in world units, so a vertex every few texels is what it takes for the
-	// map's bricks to survive the interpolation between vertices. Distance-based spacing (48
-	// to 128 units) averaged them into a hill, which is what 1.1.16 looked like on the console.
-	float texelWorld = info.tex->UScale > 0.01f ? info.tex->UScale : 1.0f;
-	float targetEdge = clamp(texelWorld * 2.5f, 1.5f, 64.0f);
-
-	float longestEdge = 0.0f;
-	for (uint32_t i = 0; i < vcount; i++)
-	{
-		float edgeLength = length(pts[(i + 1) % vcount] - pts[i]);
-		if (edgeLength > longestEdge)
-			longestEdge = edgeLength;
-	}
-
-	int levels = (int)(longestEdge / targetEdge + 0.999f);
-	levels = clamp(levels, 1, 24);
-
-	int triangles = (int)vcount - 2;
-	while (levels > 1 && triangles * ((levels + 1) * (levels + 2) / 2) > MaxSurfaceVertices)
-		levels--;
-
-	int verticesPerTriangle = (levels + 1) * (levels + 2) / 2;
-	int vertexCount = triangles * verticesPerTriangle;
-	int indexCount = triangles * levels * levels * 3;
-
-	// Per-frame budget. When it runs out the rest of the level keeps its plain polygons for
-	// this frame, which costs some relief rather than a frame.
-	if (SubdivisionVertices + vertexCount > PackSubdivisionBudget)
-	{
-		SubdivisionSkipped++;
-		return false;
-	}
-
-	auto alloc = ReserveVertices((size_t)vertexCount, (size_t)indexCount);
-	if (!alloc.vptr)
-	{
-		SubdivisionSkipped++;
-		return false;
-	}
-
-	// In world units. Deep enough to see through silhouettes and the facet tilt the shader's
-	// derivative frame picks up, shallow enough that a surface cannot read as a hill.
-	float depth = clamp(0.5f + 2.5f * PackRelief, 0.0f, 3.0f);
-	const float borderFade = 16.0f;
-
-	// The height map's own large-scale variation would bow the whole surface, and a BSP wall is
-	// thin enough that a bowed wall reads as warping rather than relief. The surface's average
-	// height is subtracted, so only its local detail displaces vertices.
-	float heightMean = 0.0f;
-	for (uint32_t i = 0; i < vcount; i++)
-	{
-		float u = (dot(mapping.XAxis, pts[i]) - mapping.UPan) * mapping.UMult;
-		float v = (dot(mapping.YAxis, pts[i]) - mapping.VPan) * mapping.VMult;
-		heightMean += clamp((sampler.Sample(u, v) - 0.2f) * 1.7f, 0.0f, 1.0f);
-	}
-	heightMean /= (float)vcount;
-
-	D3D11SceneVertex* vptr = alloc.vptr;
-	uint32_t* iptr = alloc.iptr;
-	uint32_t vpos = alloc.vpos;
-
-	for (int t = 0; t < triangles; t++)
-	{
-		const vec3& a = pts[0];
-		const vec3& b = pts[t + 1];
-		const vec3& c = pts[t + 2];
-		uint32_t base = vpos + (uint32_t)(t * verticesPerTriangle);
-
-		for (int j = 0; j <= levels; j++)
-		{
-			int rowStart = j * (levels + 1) - j * (j - 1) / 2;
-			for (int i = 0; i + j <= levels; i++)
-			{
-				float w1 = (float)i / (float)levels;
-				float w2 = (float)j / (float)levels;
-				float w0 = 1.0f - w1 - w2;
-				vec3 point(
-					a.x * w0 + b.x * w1 + c.x * w2,
-					a.y * w0 + b.y * w1 + c.y * w2,
-					a.z * w0 + b.z * w1 + c.z * w2);
-
-				// The same u,v the pixel shader samples the height map with, and the same
-				// curve: the pack's heights only cover about 0.2 to 0.75, and 0.52 is its mean.
-				float u = (dot(mapping.XAxis, point) - mapping.UPan) * mapping.UMult;
-				float v = (dot(mapping.YAxis, point) - mapping.VPan) * mapping.VMult;
-				float height = clamp((sampler.Sample(u, v) - 0.2f) * 1.7f, 0.0f, 1.0f) - heightMean;
-
-				vec2 p2(dot(point - pts[0], axisU), dot(point - pts[0], axisV));
-				float border = 1e30f;
-				for (uint32_t e = 0; e < vcount; e++)
-				{
-					float d = borderNormal[e].x * p2.x + borderNormal[e].y * p2.y - borderOffset[e];
-					if (d < border)
-						border = d;
-				}
-				float fade = clamp(border / borderFade, 0.0f, 1.0f);
-				fade = fade * fade * (3.0f - 2.0f * fade);
-
-				float displacement = height * depth * fade;
-				point.x += planeNormal.x * displacement;
-				point.y += planeNormal.y * displacement;
-				point.z += planeNormal.z * displacement;
-
-				// vptr already points at this surface's reserved slot and base counts vpos, so a
-				// vertex must be addressed relative to vptr. base is for the absolute index
-				// values below only - adding it here wrote every vertex vpos entries past its
-				// own indices, which is what tore the level apart in 1.1.15.
-				D3D11SceneVertex* vertex = vptr + (uint32_t)(t * verticesPerTriangle + rowStart + i);
-				WriteSurfaceVertex(vertex, point, mapping, flags, color);
-				vertex->Normal = planeNormal;
-			}
-		}
-
-		for (int j = 0; j < levels; j++)
-		{
-			int rowStart = j * (levels + 1) - j * (j - 1) / 2;
-			int nextRowStart = (j + 1) * (levels + 1) - (j + 1) * j / 2;
-			for (int i = 0; i + j < levels; i++)
-			{
-				uint32_t p00 = base + (uint32_t)(rowStart + i);
-				uint32_t p10 = p00 + 1;
-				uint32_t p01 = base + (uint32_t)(nextRowStart + i);
-
-				*(iptr++) = p00;
-				*(iptr++) = p10;
-				*(iptr++) = p01;
-
-				if (i + j + 2 < levels + 1)
-				{
-					uint32_t p11 = p01 + 1;
-					*(iptr++) = p10;
-					*(iptr++) = p11;
-					*(iptr++) = p01;
-				}
-			}
-		}
-	}
-
-	UseVertices((size_t)vertexCount, (size_t)indexCount);
-
-	SubdivisionVertices += vertexCount;
-	SubdivisionSurfaces++;
-	if (!SubdivisionLogged)
-	{
-		SubdivisionLogged = true;
-		LogMessage("D3D11Drv: geometry relief active, " + std::to_string(levels) + " levels, " +
-			std::to_string(targetEdge) + " units per vertex, depth " + std::to_string(depth) + ", budget " +
-			std::to_string(PackSubdivisionBudget) + " vertices, gate " + std::to_string(PackSubdivisionDistance) + " units");
-	}
-	return true;
 }
 
 void D3D11RenderDevice::DrawStencilPolygon(StencilPolygonType type, const vec3* Pts, int NumPts)
@@ -3346,14 +2796,13 @@ void D3D11RenderDevice::DrawStencilPolygon(StencilPolygonType type, const vec3* 
 	Stats.StencilPolygons++;
 }
 
-
 void D3D11RenderDevice::SetPackLighting(const vec3& ambient, float scaleGlow, const vec3* locations, const vec3* colors, const float* invRadiusSquared, int count)
 {
 	if (count > 8)
 		count = 8;
 
 	ActorPackLights = {};
-	ActorPackLights.Params = vec4((float)count, PackRelief, 0.001f + 0.011f * PackRelief * PackRelief, PackPerPixel ? 1.0f : 0.0f);
+	ActorPackLights.Params = vec4((float)count, 0.0f, 0.0f, 0.0f);
 	ActorPackLights.Ambient = vec4(ambient, scaleGlow);
 	for (int i = 0; i < count; i++)
 	{
@@ -3366,38 +2815,11 @@ void D3D11RenderDevice::SetPackLighting(const vec3& ambient, float scaleGlow, co
 	ActorLightsValid = true;
 }
 
-void D3D11RenderDevice::ClearPackLighting()
-{
-	ActorLightsValid = false;
-}
-
 void D3D11RenderDevice::DrawGouraudPolygon(TextureInfo& Info, const GouraudVertex* Pts, int NumPts, uint32_t PolyFlags)
 {
 	if (NumPts < 3) return;
 
 	PolyFlags = ApplyPrecedenceRules(PolyFlags);
-
-
-	// Same for polygon surfaces: a large outdoor floor can be built from these instead of BSP.
-	if (CentreLogs < 40 && Info.Texture && NumPts <= 64)
-	{
-		vec3 corners[64];
-		for (int i = 0; i < NumPts; i++)
-			corners[i] = Pts[i].Point;
-		float centreDistance = 0.0f;
-		if (RayHitsViewCentre(corners, (uint32_t)NumPts, centreDistance))
-		{
-			std::string centreName = Info.Texture->Name.ToString();
-			if (centreName != CentreLastName)
-			{
-				CentreLogs++;
-				CentreLastName = centreName;
-				LogMessage("centre gouraud: " + centreName +
-					" dist " + std::to_string((int)centreDistance) +
-					" flags " + std::to_string(PolyFlags));
-			}
-		}
-	}
 
 	D3D11CachedTexture* tex = Textures->GetTexture(&Info, !!(PolyFlags & PF_Masked));
 
@@ -3406,7 +2828,7 @@ void D3D11RenderDevice::DrawGouraudPolygon(TextureInfo& Info, const GouraudVerte
 
 	// Per-pixel lighting reproduces VertexLight::GetVertexLight at pixel rate. Modulated and
 	// unlit polygons keep the existing path, where the vertex colour is not lighting.
-	bool actorLighting = ActorLightsValid && PackPerPixel && (PolyFlags & (PF_Modulated | PF_Unlit)) == 0;
+	bool actorLighting = ActorLightsValid && (PolyFlags & (PF_Modulated | PF_Unlit)) == 0;
 	D3D11PackLightBlock actorLights = actorLighting ? ActorPackLights : D3D11PackLightBlock();
 	if (memcmp(&Batch.PackLights, &actorLights, sizeof(D3D11PackLightBlock)) != 0)
 	{
@@ -3836,7 +3258,6 @@ void D3D11RenderDevice::ReadPixels(TextureColor* Pixels)
 		Context->IASetVertexBuffers(0, 1, vertexBuffers, &stride, &offset);
 		Context->IASetInputLayout(PresentPass.PPStepLayout);
 		Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-		ClearTessellationStages();
 		Context->VSSetShader(PresentPass.PPStep, nullptr, 0);
 		Context->RSSetState(PresentPass.RasterizerState);
 		Context->PSSetShader(PresentPass.Present[presentShader], nullptr, 0);
@@ -4038,24 +3459,20 @@ void D3D11RenderDevice::DrawEntry(const DrawBatchEntry& entry)
 {
 	size_t icount = entry.SceneIndexEnd - entry.SceneIndexStart;
 
-	ID3D11ShaderResourceView* views[6] =
+	ID3D11ShaderResourceView* views[4] =
 	{
 		entry.Tex->View,
 		entry.Lightmap->View,
 		entry.Macrotex->View,
-		entry.Detailtex->View,
-		(entry.Bumpmap ? entry.Bumpmap : nulltex)->View,
-		(entry.Heightmap ? entry.Heightmap : nulltex)->View
+		entry.Detailtex->View
 	};
 
-	ID3D11SamplerState* samplers[6] =
+	ID3D11SamplerState* samplers[4] =
 	{
 		ScenePass.Samplers[entry.TexSamplerMode],
 		ScenePass.Samplers[0],
 		ScenePass.Samplers[entry.MacrotexSamplerMode],
-		ScenePass.Samplers[entry.DetailtexSamplerMode],
-		ScenePass.Samplers[0],
-		ScenePass.Samplers[0]
+		ScenePass.Samplers[entry.DetailtexSamplerMode]
 	};
 
 	if (SceneViewport.MinDepth != entry.Pipeline->MinDepth || SceneViewport.MaxDepth != entry.Pipeline->MaxDepth)
@@ -4065,8 +3482,8 @@ void D3D11RenderDevice::DrawEntry(const DrawBatchEntry& entry)
 		Context->RSSetViewports(1, &SceneViewport);
 	}
 
-	Context->PSSetSamplers(0, 6, samplers);
-	Context->PSSetShaderResources(0, 6, views);
+	Context->PSSetSamplers(0, 4, samplers);
+	Context->PSSetShaderResources(0, 4, views);
 	Context->UpdateSubresource(ScenePass.PackLightBuffer, 0, nullptr, &entry.PackLights, 0, 0);
 	ID3D11Buffer* packLightBuffers[1] = { ScenePass.PackLightBuffer.get() };
 	Context->PSSetConstantBuffers(1, 1, packLightBuffers);
@@ -4080,51 +3497,17 @@ void D3D11RenderDevice::DrawEntry(const DrawBatchEntry& entry)
 	}
 	Context->PSSetShader(entry.Pipeline->PixelShader, nullptr, 0);
 
-	bool tessellating = entry.PackLights.Tess.x > 0.5f && entry.Heightmap && entry.Heightmap != nulltex &&
-		ScenePass.HullShader && ScenePass.DomainShader;
-	if (tessellating)
-	{
-		Context->HSSetShader(ScenePass.HullShader, nullptr, 0);
-		Context->DSSetShader(ScenePass.DomainShader, nullptr, 0);
-		Context->DSSetShaderResources(0, 6, views);
-		Context->DSSetSamplers(0, 6, samplers);
-		ID3D11Buffer* sceneConstants[1] = { ScenePass.ConstantBuffer.get() };
-		Context->DSSetConstantBuffers(0, 1, sceneConstants);
-		Context->DSSetConstantBuffers(1, 1, packLightBuffers);
-		ID3D11Buffer* hullConstants[2] = { ScenePass.ConstantBuffer.get(), ScenePass.PackLightBuffer.get() };
-		Context->HSSetConstantBuffers(0, 2, hullConstants);
-	}
-	else
-	{
-		Context->HSSetShader(nullptr, nullptr, 0);
-		Context->DSSetShader(nullptr, nullptr, 0);
-	}
 	Context->OMSetBlendState(entry.Pipeline->BlendState, entry.BlendConstants, 0xffffffff);
 	Context->OMSetDepthStencilState(entry.Pipeline->DepthStencilState, StencilRef);
 
-	Context->IASetPrimitiveTopology(tessellating ? D3D11_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST : entry.Pipeline->PrimitiveTopology);
+	Context->IASetPrimitiveTopology(entry.Pipeline->PrimitiveTopology);
 
 	Context->RSSetState(entry.Pipeline->RasterizerState[SceneBuffers.Multisample > 1]);
 
 	Context->DrawIndexed((UINT)icount, (UINT)entry.SceneIndexStart, 0);
 	Stats.DrawCalls++;
 
-	if (tessellating)
-	{
-		// Unbind immediately. Every later pass (2D, present, bloom) binds its own vertex
-		// shader and would render nothing while a hull stage expecting patches is set.
-		ClearTessellationStages();
-		Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-	}
 
-	if (tessellating && !TessellationLogged)
-	{
-		TessellationLogged = true;
-		LogMessage("D3D11Drv: tessellation active, height " + std::to_string(entry.PackLights.Tess.z) +
-			" fade " + std::to_string(entry.PackLights.Tess.w) +
-			" uv " + std::to_string(entry.PackLights.UvBounds.x) + "," + std::to_string(entry.PackLights.UvBounds.y) +
-			" to " + std::to_string(entry.PackLights.UvBounds.z) + "," + std::to_string(entry.PackLights.UvBounds.w));
-	}
 }
 
 // Face basis shared with the shadow lookup in Scene.frag. Both sides pick a face by the dominant

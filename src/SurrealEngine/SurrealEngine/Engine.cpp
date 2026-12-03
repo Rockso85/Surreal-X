@@ -200,24 +200,8 @@ void Engine::Run()
 	consoleGamepad.SetStickDeadzone(consoleMenuDeadzone);
 	consoleAutoSwitch = IniBool("SurrealConsole", "AutoSwitch", true);
 	consoleCrosshair = IniBool("SurrealConsole", "Crosshair", true);
-	// Texture pack maps: our own switch, because the pack is applied by this port and not by
-	// the game. On by default so a pack looks as intended out of the box.
-	consoleSurfaceDetail = IniBool("SurrealConsole", "DetailMaps", true);
-	consolePerPixel = IniBool("SurrealConsole", "PerPixelLighting", true);
-	// Live level lighting: off by default until it has been seen next to the baked look.
-	// Dynamic level lighting is withdrawn: it never matched the baked look, and every attempt to
-	// soften the seam between it and the lightmaps moved the problem rather than fixing it.
-	// Lighting is baked, always; any extra lighting has to come from a screen-space pass instead.
-	consoleDynamicLighting = false;
-	// Shadows are not a setting any more: they stay on, and there is no row to change it.
-	consoleShadows = true;
 	// The present pass grading, on by default, one switch for all of it.
 	consolePostProcess = IniBool("SurrealConsole", "PostProcess", true);
-	// Forced off regardless of what an old ini says. See the settings page for the measurement.
-	consoleGlobalIllumination = 0;
-	consoleRelief = atoi(packages->GetIniValue("user", "SurrealConsole", "ReliefIntensity", "50").c_str()) * 0.01f;
-	if (!(consoleRelief >= 0.0f && consoleRelief <= 1.0f))
-		consoleRelief = 0.5f;
 	consoleCrosshairStyle = atoi(packages->GetIniValue("user", "SurrealConsole", "CrosshairStyle", "0").c_str());
 	if (consoleCrosshairStyle < 0 || consoleCrosshairStyle > 5)
 		consoleCrosshairStyle = 0;
@@ -246,21 +230,20 @@ void Engine::Run()
 	render = std::make_unique<RenderSubsystem>(window->GetRenderDevice());
 	if (RenderDevice* device = window->GetRenderDevice())
 	{
-		device->PackNormalMaps = consoleSurfaceDetail;
-		device->PackHeightMaps = consoleSurfaceDetail;
-		device->PackPerPixel = consolePerPixel;
-		device->PackDynamicLighting = consoleDynamicLighting;
-		device->PackShadows = consoleShadows;
 		device->PostProcess = consolePostProcess;
-		device->PackGI = consoleGlobalIllumination > 0;
-		device->GIStrength = consoleGlobalIllumination == 1 ? 0.25f : 0.5f;
-		// Needs a readable depth buffer, which means single sampled scene buffers.
-		device->SetGlobalIlluminationEnabled(consoleGlobalIllumination > 0);
-	// Turning live lighting on needs the light depth cubes; turning it off leaves them alone so
-	// the next switch back is instant.
-	ShadowLevel = nullptr;
-		device->PackRelief = consoleRelief;
+
+		// Withdrawn, with nothing on the settings page to reach them: live level lighting never
+		// matched the baked look, and the screen-space gather lit 0.3 percent of a frame because a
+		// visible surface's hemisphere points at the camera. Shadows are not a setting either; they
+		// stay on.
+		device->PackDynamicLighting = false;
+		device->PackGI = false;
+		device->SetGlobalIlluminationEnabled(false);
+		device->PackShadows = true;
 	}
+
+	// The shadow cubes are baked per level, so nothing is baked for the level about to load.
+	ShadowLevel = nullptr;
 
 	if (engine->LaunchInfo.ue1Version > 219 && !client->StartupFullscreen)
 		viewport->bWindowsMouseAvailable() = true;
@@ -361,7 +344,6 @@ void Engine::Run()
 		// those objects exist, and they are recreated by travel and by save loads.
 		ApplyConsoleGameplaySettings();
 		UpdateRumble(levelElapsed);
-
 
 		if (dxRootWindow)
 			dxRootWindow->Tick(levelElapsed); // Should this maybe be realTimeElapsed?
@@ -1558,7 +1540,6 @@ std::string Engine::ConsoleCommand(UObject* context, const std::string& commandl
 	}
 	else if (command == "savegame" && (args.size() == 2 || args.size() == 3))
 	{
-
 		int32_t slotNum;
 		// slotNum not being parsable shouldn't cause a crash
 		try
@@ -1954,7 +1935,6 @@ void Engine::ApplyGamepadGameplay(const ConsoleGamepadState& pad)
 
 	if (padInputDelay > 0.0f)
 		return;
-
 
 	if (!padLoggedConnected)
 	{
@@ -2587,33 +2567,22 @@ namespace
 	{
 		Brightness = 0,
 		HudScale = 1,
-					FieldOfView = 2,
-			StickDeadzone = 3,
-			Vibration = 4,
-			InvertLook = 5,
-			LookSensitivity = 6,
-			AutoAim = 7,
-			AutoSwitch = 8,
-			Crosshair = 9,
-			SurfaceDetail = 10,
-			PerPixelLighting = 11,
-			ReliefIntensity = 12,
-			DynamicLighting = 13,
-			Shadows = 14,
-			MusicVolume = 15,
-			SoundVolume = 16,
-			GlobalIllumination = 17,
-			Back = 18,
-			PostProcessing = 19
+		FieldOfView = 2,
+		StickDeadzone = 3,
+		Vibration = 4,
+		InvertLook = 5,
+		LookSensitivity = 6,
+		AutoAim = 7,
+		AutoSwitch = 8,
+		Crosshair = 9,
+		MusicVolume = 15,
+		SoundVolume = 16,
+		Back = 18,
+		PostProcessing = 19
 	};
 
 	// Fixed number of writable slots; the load page lists only the ones that exist.
 	const int MaxSaveSlots = 8;
-
-	std::string GILabel(int level)
-	{
-		return level <= 0 ? "Off" : (level == 1 ? "Low" : "Full");
-	}
 
 	std::string OnOff(bool value)
 	{
@@ -2690,10 +2659,6 @@ void Engine::BuildConsoleOverlayPage()
 		addItem("Auto aim: " + OnOff(consoleAutoAim), 7);
 		addItem("Auto weapon switch: " + OnOff(consoleAutoSwitch), 8);
 		addItem("Crosshair: " + OnOff(consoleCrosshair), 9);
-		// Texture pack maps, as one switch: they only do anything where a pack supplies them.
-		addItem("Bump and height maps: " + OnOff(consoleSurfaceDetail), 10);
-		addItem("Per-pixel lighting: " + OnOff(consolePerPixel), 11);
-		addItem("Relief intensity: " + Percent(consoleRelief), 12);
 		// Sharpening, the filmic curve and the vignette in the present pass, as one switch.
 		addItem("Post processing: " + OnOff(consolePostProcess), 19);
 		// The Lighting and Shadows rows are gone: baked lightmaps and the shadow atlas run as they
@@ -2871,26 +2836,8 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			ApplyCrosshair(step > 0.0f);
 			BuildConsoleOverlayPage();
 			break;
-		case ConsoleOverlaySetting::SurfaceDetail:
-			ApplySurfaceDetail(step > 0.0f);
-			BuildConsoleOverlayPage();
-			break;
-		case ConsoleOverlaySetting::PerPixelLighting:
-			ApplyPerPixelLighting(step > 0.0f);
-			BuildConsoleOverlayPage();
-			break;
-		case ConsoleOverlaySetting::ReliefIntensity:
-			ApplyReliefIntensity(consoleRelief + step * 0.05f);
-			BuildConsoleOverlayPage();
-			break;
 		case ConsoleOverlaySetting::PostProcessing:
 			ApplyPostProcessing(step > 0.0f);
-			BuildConsoleOverlayPage();
-			break;
-		case ConsoleOverlaySetting::DynamicLighting:
-			break;
-		case ConsoleOverlaySetting::GlobalIllumination:
-			ApplyGlobalIllumination(consoleGlobalIllumination + (step > 0.0f ? 1 : -1));
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::MusicVolume:
@@ -2929,22 +2876,8 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			ApplyCrosshair(!consoleCrosshair);
 			BuildConsoleOverlayPage();
 			break;
-		case ConsoleOverlaySetting::SurfaceDetail:
-			ApplySurfaceDetail(!consoleSurfaceDetail);
-			BuildConsoleOverlayPage();
-			break;
-		case ConsoleOverlaySetting::PerPixelLighting:
-			ApplyPerPixelLighting(!consolePerPixel);
-			BuildConsoleOverlayPage();
-			break;
 		case ConsoleOverlaySetting::PostProcessing:
 			ApplyPostProcessing(!consolePostProcess);
-			BuildConsoleOverlayPage();
-			break;
-		case ConsoleOverlaySetting::DynamicLighting:
-			break;
-		case ConsoleOverlaySetting::GlobalIllumination:
-			ApplyGlobalIllumination(consoleGlobalIllumination >= 2 ? 0 : consoleGlobalIllumination + 1);
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::Back:
@@ -3491,29 +3424,6 @@ void Engine::ApplyAutoSwitch(bool enabled)
 	packages->SetIniValue("user", "SurrealConsole", "AutoSwitch", enabled ? "True" : "False");
 }
 
-
-
-void Engine::ApplyPerPixelLighting(bool enabled)
-{
-	consolePerPixel = enabled;
-	if (window && window->GetRenderDevice())
-		window->GetRenderDevice()->PackPerPixel = enabled;
-	packages->SetIniValue("user", "SurrealConsole", "PerPixelLighting", enabled ? "True" : "False");
-	LogMessage(std::string("Console menu: per-pixel lighting ") + (enabled ? "on" : "off"));
-}
-
-void Engine::ApplyReliefIntensity(float value)
-{
-	if (value < 0.0f) value = 0.0f;
-	if (value > 1.0f) value = 1.0f;
-	consoleRelief = value;
-	if (window && window->GetRenderDevice())
-		window->GetRenderDevice()->PackRelief = value;
-	// Whole percent in the ini: std::to_string on a float follows the C locale.
-	packages->SetIniValue("user", "SurrealConsole", "ReliefIntensity", std::to_string((int)(value * 100.0f + 0.5f)));
-	LogMessage("Console menu: relief intensity " + std::to_string((int)(value * 100.0f + 0.5f)) + "%");
-}
-
 void Engine::UpdateLevelShadows()
 {
 	RenderDevice* device = window ? window->GetRenderDevice() : nullptr;
@@ -3624,60 +3534,6 @@ void Engine::CollectShadowCasters(RenderDevice* device, const vec3& location, fl
 		device->AddShadowCaster(points, numverts);
 		ShadowCasterCount++;
 	}
-}
-
-void Engine::ApplyShadows(bool enabled)
-{
-	// Only the shadow lookup; the lighting itself is untouched. Useful on its own terms, and the
-	// fastest way to tell a shadow artefact from a lighting one.
-	consoleShadows = enabled;
-	if (window && window->GetRenderDevice())
-		window->GetRenderDevice()->PackShadows = enabled;
-	packages->SetIniValue("user", "SurrealConsole", "Shadows", enabled ? "True" : "False");
-	LogMessage(std::string("Console menu: shadows ") + (enabled ? "on" : "off"));
-}
-
-void Engine::ApplyGlobalIllumination(int level)
-{
-	// A screen-space ray march, not ray tracing: it bounces the colours already on screen along
-	// the depth buffer, which lights what the baked lightmaps cannot know about - a barrel in a
-	// doorway, the corner under a staircase. Two strengths because it multiplies the scene.
-	level = std::clamp(level, 0, 2);
-	consoleGlobalIllumination = level;
-	if (window && window->GetRenderDevice())
-	{
-		window->GetRenderDevice()->PackGI = level > 0;
-		window->GetRenderDevice()->GIStrength = level == 1 ? 0.25f : 0.5f;
-		// The depth buffer is only readable single sampled, so the two switch together.
-		window->GetRenderDevice()->SetGlobalIlluminationEnabled(level > 0);
-	}
-	packages->SetIniValue("user", "SurrealConsole", "GlobalIllumination", std::to_string(level));
-	LogMessage("Console menu: global illumination " + GILabel(level));
-}
-
-void Engine::ApplyDynamicLighting(bool enabled)
-{
-	// Live lighting costs a light query per level surface every frame and a per-pixel loop, so
-	// it is its own switch and says which mode it is in when it changes.
-	consoleDynamicLighting = enabled;
-	if (window && window->GetRenderDevice())
-		window->GetRenderDevice()->PackDynamicLighting = enabled;
-	packages->SetIniValue("user", "SurrealConsole", "DynamicLighting", enabled ? "True" : "False");
-	LogMessage(std::string("Console menu: level lighting ") + (enabled ? "dynamic" : "baked"));
-}
-
-void Engine::ApplySurfaceDetail(bool enabled)
-{
-	// One switch for both maps. They are split only inside the renderer, where the normal map and
-	// the parallax offset are separate pieces of shader work.
-	consoleSurfaceDetail = enabled;
-	if (window && window->GetRenderDevice())
-	{
-		window->GetRenderDevice()->PackNormalMaps = enabled;
-		window->GetRenderDevice()->PackHeightMaps = enabled;
-	}
-	packages->SetIniValue("user", "SurrealConsole", "DetailMaps", enabled ? "True" : "False");
-	LogMessage(std::string("Console menu: bump and height maps ") + (enabled ? "on" : "off"));
 }
 
 void Engine::ApplyCrosshair(bool enabled)

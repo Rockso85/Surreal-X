@@ -43,15 +43,13 @@ struct D3D11ScenePushConstants
 
 struct D3D11PackLightBlock
 {
-	vec4 Params;		// x = lights, y = mode, z = relief scale, w = per-pixel lighting
+	vec4 Params;		// x = lights
 	vec4 Ambient;		// rgb = ambient colour, a = scale glow (actor lighting)
 	vec4 Position[8];	// xyz = light position in view space, w = 1 / radius^2
 	vec4 Color[8];
 	vec4 Shadow[8];		// x = first shadow map slice of this light, negative when it casts none
 	vec4 ShadowWorld[8];	// xyz = light position in world space, w = radius: the shadow lookup
 				// happens in world space, where the cubes were baked
-	vec4 UvBounds;		// xy = min diffuse UV of the surface, zw = max (tessellation edge fade)
-	vec4 Tess;			// x = tessellate this batch, y = max factor, z = height in world units, w = fade distance
 };
 
 	// The per-surface texture mapping that turns a world position into every texture coordinate
@@ -130,7 +128,6 @@ public:
 	bool SupportsTextureFormat(TextureFormat Format) override;
 	void UpdateTextureRect(TextureInfo& Info, int U, int V, int UL, int VL) override;
 	void SetPackLighting(const vec3& ambient, float scaleGlow, const vec3* locations, const vec3* colors, const float* invRadiusSquared, int count) override;
-	void ClearPackLighting() override;
 
 	void SetHitLocation();
 
@@ -225,8 +222,6 @@ public:
 		ComPtr<ID3D11PixelShader> PixelShader;
 		ComPtr<ID3D11PixelShader> PixelShaderAlphaTest;
 		ComPtr<ID3D11PixelShader> PixelShaderDepthClear;
-		ComPtr<ID3D11HullShader> HullShader;
-		ComPtr<ID3D11DomainShader> DomainShader;
 		ComPtr<ID3D11SamplerState> Samplers[16];
 		ScenePipelineState Pipelines[33];
 		ScenePipelineState TilePipelines[33];
@@ -248,8 +243,6 @@ public:
 		D3D11CachedTexture* Lightmap = nullptr;
 		D3D11CachedTexture* Detailtex = nullptr;
 		D3D11CachedTexture* Macrotex = nullptr;
-		D3D11CachedTexture* Bumpmap = nullptr;
-		D3D11CachedTexture* Heightmap = nullptr;
 		D3D11PackLightBlock PackLights;
 		uint32_t TexSamplerMode = 0;
 		uint32_t DetailtexSamplerMode = 0;
@@ -258,11 +251,9 @@ public:
 	} Batch;
 	std::vector<DrawBatchEntry> QueuedBatches;
 	bool ActorLightsValid = false;
-	bool TessellationLogged = false;
 	// CPU geometry relief, per frame: how many vertices it generated, on how many surfaces,
 	// and how many surfaces fell back to their plain polygon.
 	bool SubdivisionLogged = false;
-	bool SubdivisionUnsupportedLogged = false;
 	int SubdivisionVertices = 0;
 	int SubdivisionSurfaces = 0;
 	int SubdivisionSkipped = 0;
@@ -337,15 +328,10 @@ private:
 		D3D11CachedTexture* macrotex;
 		D3D11CachedTexture* detailtex;
 		D3D11CachedTexture* fogmap;
-		D3D11CachedTexture* bumpmap;
-		D3D11CachedTexture* heightmap;
-		UTexture* heighttex = nullptr;	// the pack height map's decoded mip, for CPU subdivision
 		D3D11PackLightBlock packlights;
 		vec4* editorcolor;
 	};
 	void DrawComplexSurfaceFaces(const ComplexSurfaceInfo& info);
-	bool DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& info, const SurfaceVertexMapping& mapping, uint32_t flags, const vec4& color);
-	D3D11CachedTexture* GetPackTexture(TextureInfo* base, bool bump);
 
 	void ReleaseSwapChainResources();
 	bool UpdateSwapChain();
@@ -378,7 +364,6 @@ private:
 	void SetPipeline(uint32_t polyflags, bool tile);
 	void SetDescriptorSet(uint32_t polyflags, D3D11CachedTexture* tex = nullptr, bool clamp = false);
 	void SetDescriptorSet(uint32_t polyflags, const ComplexSurfaceInfo& info);
-	bool RayHitsViewCentre(const vec3* verts, uint32_t count, float& outDistance);
 
 	void AddDrawBatch();
 	void DrawBatches(bool nextBuffer = false);
@@ -424,8 +409,6 @@ private:
 	ScenePipelineState* GetPipeline(uint32_t PolyFlags, bool tile);
 
 	void CreateVertexShader(ComPtr<ID3D11VertexShader>& outShader, const std::string& shaderName, ComPtr<ID3D11InputLayout>& outInputLayout, const std::string& inputLayoutName, const std::vector<D3D11_INPUT_ELEMENT_DESC>& elements, const std::string& filename, const std::vector<std::string> defines = {});
-	void CreateTessellationShaders();
-	void ClearTessellationStages();
 	void CreatePixelShader(ComPtr<ID3D11PixelShader>& outShader, const std::string& shaderName, const std::string& filename, const std::vector<std::string> defines = {});
 	std::vector<uint8_t> CompileHlsl(const std::string& filename, const std::string& shadertype, const std::vector<std::string> defines = {});
 
@@ -511,9 +494,6 @@ private:
 	int ShadowLightCount = 0;
 	bool ShadowDiagnosticDone = false;
 	unsigned long long ShadowSlicesAssigned = 0;
-	int SurfaceLogs = 0;	// per map budget for the surface log
-	int CentreLogs = 0;	// per map budget for what the crosshair looks at
-	std::string CentreLastName;
 	int ShadowLightBeingBaked = -1;
 	std::vector<vec3> ShadowCasterPoints;
 
@@ -584,8 +564,6 @@ inline void D3D11RenderDevice::SetDescriptorSet(uint32_t PolyFlags, D3D11CachedT
 		Batch.TexSamplerMode = samplermode;
 		Batch.DetailtexSamplerMode = 0;
 		Batch.MacrotexSamplerMode = 0;
-		Batch.Bumpmap = nullptr;
-		Batch.Heightmap = nullptr;
 		Batch.PackLights = D3D11PackLightBlock();
 	}
 }
@@ -599,15 +577,13 @@ inline void D3D11RenderDevice::SetDescriptorSet(uint32_t PolyFlags, const Comple
 	int detailsamplermode = info.detailtex->DummyMipmapCount << 2;
 	int macrosamplermode = info.macrotex->DummyMipmapCount << 2;
 
-	if (Batch.Tex != info.tex || Batch.TexSamplerMode != samplermode || Batch.Lightmap != info.lightmap || Batch.Detailtex != info.detailtex || Batch.DetailtexSamplerMode != detailsamplermode || Batch.Macrotex != info.macrotex || Batch.MacrotexSamplerMode != macrosamplermode || Batch.Bumpmap != info.bumpmap || Batch.Heightmap != info.heightmap || memcmp(&Batch.PackLights, &info.packlights, sizeof(D3D11PackLightBlock)) != 0)
+	if (Batch.Tex != info.tex || Batch.TexSamplerMode != samplermode || Batch.Lightmap != info.lightmap || Batch.Detailtex != info.detailtex || Batch.DetailtexSamplerMode != detailsamplermode || Batch.Macrotex != info.macrotex || Batch.MacrotexSamplerMode != macrosamplermode || memcmp(&Batch.PackLights, &info.packlights, sizeof(D3D11PackLightBlock)) != 0)
 	{
 		AddDrawBatch();
 		Batch.Tex = info.tex;
 		Batch.Lightmap = info.lightmap;
 		Batch.Detailtex = info.detailtex;
 		Batch.Macrotex = info.macrotex;
-		Batch.Bumpmap = info.bumpmap;
-		Batch.Heightmap = info.heightmap;
 		Batch.PackLights = info.packlights;
 		Batch.TexSamplerMode = samplermode;
 		Batch.DetailtexSamplerMode = detailsamplermode;

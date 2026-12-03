@@ -156,17 +156,11 @@ public:
 	void ApplyDeadzone(float deadzone);
 	void ApplyAutoSwitch(bool enabled);
 	void ApplyCrosshair(bool enabled);
-	void ApplySurfaceDetail(bool enabled);
-	void ApplyDynamicLighting(bool enabled);
-	void ApplyShadows(bool enabled);
 	void ApplyPostProcessing(bool enabled);
-	void ApplyGlobalIllumination(int level);
 
 	// Live lighting shadows: bake one depth cube per level light (at level load and whenever a
 	// light moves). Cheap to call every frame; it only does work when something changed.
 	void UpdateLevelShadows();
-	void ApplyPerPixelLighting(bool enabled);
-	void ApplyReliefIntensity(float value);
 	void ApplyVibration(int intensity);
 	// Called for every sound an actor plays, so a shot can be felt the moment it is fired
 	// rather than guessed from a held trigger.
@@ -240,13 +234,7 @@ public:
 	float consoleMenuDeadzone = 0.22f;
 	bool consoleAutoSwitch = true;
 	bool consoleCrosshair = true;
-	bool consoleSurfaceDetail = true;
-	bool consolePerPixel = true;
-	// Live level lighting instead of the baked lightmaps. Off by default.
-	bool consoleDynamicLighting = false;
-	bool consoleShadows = true;
 	bool consolePostProcess = true;
-	int consoleGlobalIllumination = 0;	// 0 = off, 1 = low, 2 = full
 
 	// The level the shadow cubes were baked for, and which lights own them.
 	ULevel* ShadowLevel = nullptr;
@@ -256,7 +244,6 @@ public:
 	int ShadowCasterCount = 0;
 	void BakeLevelShadows(RenderDevice* device);
 	void CollectShadowCasters(RenderDevice* device, const vec3& location, float radius);
-	float consoleRelief = 0.5f;
 	// 0..10, 0 meaning off; firing, taking damage and landing scale by it.
 	int consoleVibration = 10;
 	struct RumbleChannel

@@ -1841,3 +1841,16 @@ the level its shape.
 
 Lesson for the log: two changes went in together in 1.1.74, and the one credited with the fix was the
 wrong one. One change at a time is what tells them apart.
+
+## The normal and height maps are gone, not switched off (1.1.80)
+
+The texture pack's bump and height maps were what painted the floor pale in Nyleve, and they never
+looked right anywhere else either. 1.1.79 hid them behind flags; hiding code that does not work is
+still code to maintain. All of it is removed: the `.bump.dds` and `.height.dds` probing and the
+decoded mip arrays in `UTexture`, the pack texture binding and flags, the CPU subdivision path, the
+hull and domain shaders and their tessellation stages, and every relief term in the scene shader.
+
+The three pack settings rows ("Bump and height maps", "Per-pixel lighting", "Relief intensity") went
+with it, so the settings page now lists only things that still do something. The pack's colour
+`.dds` overrides are untouched, and so are the live level lights, per-pixel lighting for actors and
+the shadow maps: those were always separate from the maps.
