@@ -771,9 +771,10 @@ What it does, per surface, in the order the code does it:
    the surface behind the camera or past the distance gate, more than 32 border edges, or not
    enough of the frame's vertex budget left.
 2. Reads the decoded height mip (`UTexture::HeightMipmaps[0]`) through a small CPU sampler for
-   BC4, BC5 (first channel), BC3 (alpha) and BGRA8. Heights are sampled bilinearly at the same
-   u,v the pixel shader uses, wrapped so tiling textures tile their heights too, through the same
-   `saturate((h - 0.2) * 1.7)` curve and the same 0.52 mean.
+   BC1 and BC2 (red channel of the RGB565 block), BC4, BC5 (first channel), BC3 (alpha) and
+   BGRA8. Heights are sampled bilinearly at the same u,v the pixel shader uses, wrapped so tiling
+   textures tile their heights too, through the same `saturate((h - 0.2) * 1.7)` curve and the
+   same 0.52 mean.
 3. Takes the polygon's plane normal from its first three vertices and flips it towards the camera,
    so the relief stands out of the wall.
 4. Builds the polygon's border as inner half planes in a 2D frame on that plane. For a convex
@@ -784,8 +785,22 @@ What it does, per surface, in the order the code does it:
    (a level per triangle would put T-junctions along the fan's inner edges). The level comes from
    the surface's longest edge and the distance to it: `ceil(longest / clamp(distance * 0.06, 48,
    128))`, clamped to 1-6 and then reduced until the surface fits 2048 vertices.
-6. Displaces each vertex by `height * depth * fade`, `depth = min(2, 1 + 3 * relief)`, and writes it
-   with the plane normal in `AttrNormal`.
+6. Displaces each vertex by `height * depth * fade`, `depth = 2 + 10 * relief` world units (0-12),
+   and writes it with the plane normal in `AttrNormal`.
+
+The first hardware run (1.1.14) did nothing at all, for three reasons, all of them fixed in 1.1.15:
+
+- the pack's height maps are BC1/DXT1, not the BC4 single channel these packs usually use, so every
+  surface was refused by the CPU decoder - the log said so once
+  (`geometry relief needs an 8-bit height map, this pack uses BC1`);
+- the depth was capped at 2 units, about a fiftieth of a wall: below what a pixel can show;
+- and the level's lighting is baked into the lightmap, so a displaced vertex adds no shading of its
+  own. What does read is the silhouette, and the facet tilt the pixel shader's screen-space
+  derivative frame picks up when the relief is deep enough to slope.
+
+The `centroidView.z <= 0` early-out was also removed in 1.1.15. It encoded an assumption about which
+way the view matrix points; if wrong it would silently refuse every surface, and it only ever saved
+work on geometry the rasterizer culls anyway.
 
 Accounting and limits:
 

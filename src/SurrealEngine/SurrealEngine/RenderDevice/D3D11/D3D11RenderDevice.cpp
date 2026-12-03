@@ -2111,6 +2111,25 @@ namespace
 		return ((5 - code) * v0 + (code - 1) * v1) / 5.0f;
 	}
 
+	// The red channel of a 4x4 BC1 block: two RGB565 endpoints and sixteen 2-bit indices. The
+	// packs the console actually uses store their heights as DXT1, and the shader reads .r of
+	// it, so red is the channel that has to come back.
+	float DecodeBC1RedTexel(const uint8_t* block, int px, int py)
+	{
+		uint32_t c0 = (uint32_t)block[0] | ((uint32_t)block[1] << 8);
+		uint32_t c1 = (uint32_t)block[2] | ((uint32_t)block[3] << 8);
+		uint32_t bits = (uint32_t)block[4] | ((uint32_t)block[5] << 8) | ((uint32_t)block[6] << 16) | ((uint32_t)block[7] << 24);
+
+		int code = (int)((bits >> (2 * (py * 4 + px))) & 3);
+		float r0 = (float)((c0 >> 11) & 0x1F) / 31.0f;
+		float r1 = (float)((c1 >> 11) & 0x1F) / 31.0f;
+		if (code == 0) return r0;
+		if (code == 1) return r1;
+		if (c0 > c1)
+			return code == 2 ? (2.0f * r0 + r1) / 3.0f : (r0 + 2.0f * r1) / 3.0f;
+		return code == 2 ? (r0 + r1) * 0.5f : 0.0f;
+	}
+
 	// Bilinear lookups into a pack height map, in the same 0..1 range the pixel shader gets
 	// from texHeight. Only the formats these packs ship heights in are decoded; anything else
 	// leaves the surface flat instead of guessing at the data.
@@ -2122,6 +2141,7 @@ namespace
 		int Height = 0;
 		int BlockBytes = 0;		// 0 = four bytes per texel (BGRA8)
 		int ChannelOffset = 0;
+		bool ColourBlocks = false;	// BC1/BC2: red comes out of an RGB565 block
 
 		bool Valid() const { return Data && Width > 0 && Height > 0; }
 
@@ -2136,6 +2156,8 @@ namespace
 			size_t offset = ((size_t)(y / 4) * blocksWide + (size_t)(x / 4)) * (size_t)BlockBytes + (size_t)ChannelOffset;
 			if (offset + 8 > Size)
 				return 0.0f;
+			if (ColourBlocks)
+				return DecodeBC1RedTexel(Data + offset, x & 3, y & 3);
 			return DecodeAlphaTexel(Data + offset, x & 3, y & 3);
 		}
 
@@ -2172,9 +2194,11 @@ namespace
 		sampler.Height = mip.Height;
 		switch (tex->HeightFormat)
 		{
+		case TextureFormat::BC1: sampler.BlockBytes = 8; sampler.ChannelOffset = 0; sampler.ColourBlocks = true; break;
+		case TextureFormat::BC2: sampler.BlockBytes = 16; sampler.ChannelOffset = 8; sampler.ColourBlocks = true; break;
+		case TextureFormat::BC3: sampler.BlockBytes = 16; sampler.ChannelOffset = 8; break;
 		case TextureFormat::BC4: sampler.BlockBytes = 8; sampler.ChannelOffset = 0; break;
 		case TextureFormat::BC5: sampler.BlockBytes = 16; sampler.ChannelOffset = 0; break;
-		case TextureFormat::BC3: sampler.BlockBytes = 16; sampler.ChannelOffset = 8; break;
 		case TextureFormat::BGRA8: sampler.BlockBytes = 0; sampler.ChannelOffset = 0; break;
 		default: return false;
 		}
@@ -2381,7 +2405,7 @@ bool D3D11RenderDevice::DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& inf
 		if (!SubdivisionUnsupportedLogged && info.heighttex && !info.heighttex->HeightMipmaps.empty())
 		{
 			SubdivisionUnsupportedLogged = true;
-			LogMessage(std::string("D3D11Drv: geometry relief needs an 8-bit height map, this pack uses ") +
+			LogMessage(std::string("D3D11Drv: geometry relief cannot read this height map, this pack uses ") +
 				PackFormatName(info.heighttex->HeightFormat) + " - those surfaces stay flat");
 		}
 		SubdivisionSkipped++;
@@ -2403,7 +2427,7 @@ bool D3D11RenderDevice::DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& inf
 
 	vec4 centroidView = SceneConstants.ObjectToView * vec4(centroid, 1.0f);
 	float centreDistance = length(vec3(centroidView.x, centroidView.y, centroidView.z));
-	if (centroidView.z <= 0.0f || centreDistance > PackSubdivisionDistance)
+	if (centreDistance > PackSubdivisionDistance)
 		return false;
 
 	// The polygon's plane. The displacement follows its normal, oriented towards the camera so
@@ -2478,8 +2502,12 @@ bool D3D11RenderDevice::DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& inf
 		return false;
 	}
 
-	float depth = clamp(1.0f + 3.0f * PackRelief, 0.0f, 2.0f);
-	const float borderFade = 8.0f;
+	// In world units, and much deeper than the parallax offset: the level's lighting is baked
+	// into the lightmap, so the shape only reads through silhouettes and the facet tilt the
+	// shader's screen derivative frame picks up. A one-unit bump on a 256-unit wall shows
+	// nothing, which is exactly how the first hardware run looked.
+	float depth = clamp(2.0f + 10.0f * PackRelief, 0.0f, 12.0f);
+	const float borderFade = 16.0f;
 
 	D3D11SceneVertex* vptr = alloc.vptr;
 	uint32_t* iptr = alloc.iptr;

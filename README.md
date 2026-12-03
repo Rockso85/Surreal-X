@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.1.14 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.1.15 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
@@ -35,7 +35,7 @@ of retail Store distribution — this is a Developer Mode homebrew package.
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.14.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.15.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -119,8 +119,13 @@ surface reaches the renderer as a convex polygon with a handful of vertices, far
 the map's shape, so with the row on each surface is subdivided while it is queued and every new
 vertex is pushed along the surface normal by the height sampled from the pack's own mip. The
 displacement uses the same curve and mean as the pixel shader's offset mapping, is centred on the
-pack's mean height, and fades to zero over the last 8 units before the polygon's border so
+pack's mean height, and fades to zero over the last 16 units before the polygon's border so
 neighbouring surfaces still meet exactly where they always did.
+
+Depth is `2 + 10 x Relief intensity` world units (up to 12), not the few percent the parallax
+offset uses: Unreal's level lighting is baked into the lightmap, so a displaced vertex only shows
+through its silhouette and through the facet tilt the pixel shader's screen-space derivative frame
+picks up. That is also why the first hardware run looked like nothing at all.
 
 It is bounded in three ways, because it is the only feature here that costs CPU time per surface:
 
@@ -136,10 +141,11 @@ rebuild. The first run of a session logs
 240 frames the draw statistics line reports the vertices, surfaces and fallbacks for the last
 frame.
 
-Only height maps the CPU can read are used: BC4 (the usual case), BC5's first channel, BC3's alpha
-channel and uncompressed BGRA8. A pack that ships its heights in another format leaves the level
-flat and logs `geometry relief needs an 8-bit height map, this pack uses <format>` once. Note that
-this is deliberately not the hull/domain shader path of 1.1.7-1.1.12; see `docs/NOTES.md`.
+Only height maps the CPU can read are used: BC1's red channel (what the console's pack ships),
+BC2's red channel, BC4, BC5's first channel, BC3's alpha channel and uncompressed BGRA8. A pack
+that ships its heights in another format leaves the level flat and logs `geometry relief cannot
+read this height map, this pack uses <format>` once. Note that this is deliberately not the
+hull/domain shader path of 1.1.7-1.1.12; see `docs/NOTES.md`.
 
 ## Building from source
 
