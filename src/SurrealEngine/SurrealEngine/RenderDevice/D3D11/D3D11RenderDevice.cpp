@@ -1757,9 +1757,11 @@ void D3D11RenderDevice::RunGIPass()
 	pushconstants.CameraToWorld = InvertMatrix(CurrentFrame->WorldToView);
 	pushconstants.WorldToViewPrev = GIPrevWorldToView;
 	pushconstants.ProjectionPrev = GIPrevProjection;
-	// Most of the previous frame's value is kept while the surface stays visible, which is what
-	// removes the sense of the light being attached to the view.
-	pushconstants.HistoryParams = vec4(GIPrevValid ? 1.0f : 0.0f, 0.9f, 0.0f, 0.0f);
+	// History stays off. Blending the previous frame in was meant to hold the term steady, and in
+	// practice it left the previous image of the light on screen: the ghosting was worse than the
+	// movement it was trying to cure. The shader keeps the branch for when there is a velocity
+	// buffer to reproject with properly.
+	pushconstants.HistoryParams = vec4(0.0f, 0.0f, 0.0f, 0.0f);
 	GIFrameCounter++;
 
 	D3D11_VIEWPORT viewport = {};
@@ -1802,7 +1804,7 @@ void D3D11RenderDevice::RunGIPass()
 	// and a spread that respects surface boundaries is what turns a coarse term into a smooth one.
 	// The first pass writes into the buffer that was read as history a moment ago, the second back
 	// into the current result, so no extra target is needed.
-	if (GIPass.GIDenoiseH && GIPass.GIDenoiseV)
+	if (false && GIPass.GIDenoiseH && GIPass.GIDenoiseV)
 	{
 		viewport.Width = (float)SceneBuffers.GIBufferSizeX;
 		viewport.Height = (float)SceneBuffers.GIBufferSizeY;

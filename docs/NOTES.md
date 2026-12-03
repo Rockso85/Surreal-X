@@ -1533,3 +1533,26 @@ What we took from it is the technique, which is not copyrightable, reimplemented
 The honest difference: TurboGI's quality comes largely from its temporal filter and its mip-based
 radiance, which need motion vectors and mip chains we do not have. Our filter is spatial plus the
 camera reprojection from 1.53.
+
+## Rolling the screen-space GI back to plain (1.1.57)
+
+Fourteen builds of screen space GI produced a different artefact at every step: static, grain,
+ghosting, streaks, bleeding. That is not a run of bad luck, it is the technique meeting this
+renderer: half resolution, normals reconstructed from depth alone, no motion vectors, no mip chain,
+and a single gather per frame. Each patch traded one artefact for another.
+
+What is off as of 1.57:
+
+- **Temporal history.** Off. It left the previous frame's light on screen - ghosting that was worse
+  than the movement it was meant to cure. The shader branch stays for a future velocity buffer.
+- **The two denoise passes.** Off. They were spreading a gather that was not worth spreading, and
+  read as streaks.
+- **The five tap radiance spread.** Off. It turned into lines and smearing.
+
+What is on: twelve hemisphere rays, depth and normal weighted, lateral hit rejection, one sample per
+hit, fixed divisor with a floor, and the Low/Full strengths. That is the 1.52 state, which was
+described as working but subtle, plus the hit test fix from 1.55 that stopped floor colour bleeding
+onto the undersides of objects.
+
+Known and unfixed by construction: the term changes when the view does, because it can only sample
+what is on screen. Everything tried to hide that made it worse.

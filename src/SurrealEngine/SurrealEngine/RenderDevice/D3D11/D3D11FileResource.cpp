@@ -867,8 +867,11 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 							float facing = saturate(dot(hitNormal, -dir));
 							float cosReceive = saturate(dot(n, dir));
 							float atten = saturate(1.0 - t / radius);
-							float spread = 2.0 + 24.0 * (t / radius);
-							indirect += sampleRadiance(huv, spread) * (facing * cosReceive * atten);
+							// One tap. The five tap spread in 1.56 was doing the heavy lifting of a
+							// denoise chain we do not have, and it read as streaks rather than as a
+							// colour, so it is out until there is a filter worth feeding.
+							indirect += min(tex.SampleLevel(samplerTex, huv, 0).rgb, float3(1.0, 1.0, 1.0)) *
+								(facing * cosReceive * atten);
 							hits += 1.0;
 							break;
 						}
