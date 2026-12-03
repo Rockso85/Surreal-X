@@ -1593,3 +1593,22 @@ If peak and mean move between frames with a static camera, the gather is unstabl
 identical, the gather is steady and the flicker is coming from somewhere else in the frame.
 
 No visual change in this build on purpose: it is one launch and one log line away from knowing.
+
+## The gather was rejecting nearly everything (1.1.60)
+
+Eight frames of readback from 1.59: peak around 0.25 but mean 0.0003, and only about 100 of 32400
+sampled pixels lit - 0.3 percent of the screen. The lit count cycled 100, 59, 80, 93 with a period of
+four frames, so the term is both tiny and unstable.
+
+A near total absence of light with a normal buffer introduced in the same build points at the buffer:
+a pixel that decodes to a zero length normal sends every ray into the wall behind the surface, and
+the march then breaks on the first step. That produces exactly this: bright pixels where the buffer
+happens to be right, nothing anywhere else.
+
+Two changes:
+
+- `sampleNormal` decodes the buffer, and falls back to the depth derived fit when the decoded length
+  is below 0.5. A missing normal now costs accuracy instead of costing the whole term.
+- The readback also reports the normal buffer: how many sampled pixels hold a sane normal, and the
+  mean length. A zero valid count means the surface pass is not writing the target at all, which is
+  the next thing to fix and is a binding problem rather than a shading one.

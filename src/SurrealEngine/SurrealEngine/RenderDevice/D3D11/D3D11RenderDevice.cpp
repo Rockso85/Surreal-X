@@ -1934,6 +1934,55 @@ void D3D11RenderDevice::RunGIPass()
 				LogMessage(stats);
 			}
 		}
+
+		// What the gather is being given: if the surface pass is not writing normals, every ray
+		// points into the wall and the term collapses to nothing, which looks like "it does nothing".
+		if (SceneBuffers.NormalBuffer)
+		{
+			D3D11_TEXTURE2D_DESC normalDesc = {};
+			SceneBuffers.NormalBuffer->GetDesc(&normalDesc);
+			if (!GIDebugNormalStaging)
+			{
+				D3D11_TEXTURE2D_DESC stagingDesc = normalDesc;
+				stagingDesc.BindFlags = 0;
+				stagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+				stagingDesc.Usage = D3D11_USAGE_STAGING;
+				stagingDesc.MiscFlags = 0;
+				if (FAILED(Device->CreateTexture2D(&stagingDesc, nullptr, GIDebugNormalStaging.TypedInitPtr())))
+					GIDebugNormalStaging.reset();
+			}
+			if (GIDebugNormalStaging && normalDesc.SampleDesc.Count == 1)
+			{
+				Context->CopyResource(GIDebugNormalStaging, SceneBuffers.NormalBuffer);
+				D3D11_MAPPED_SUBRESOURCE mapped = {};
+				if (SUCCEEDED(Context->Map(GIDebugNormalStaging, 0, D3D11_MAP_READ, 0, &mapped)))
+				{
+					int valid = 0;
+					int normalCounted = 0;
+					float lengthSum = 0.0f;
+					for (UINT y = 0; y < normalDesc.Height; y += 16)
+					{
+						const uint8_t* row = (const uint8_t*)mapped.pData + y * mapped.RowPitch;
+						for (UINT x = 0; x < normalDesc.Width; x += 16)
+						{
+							float nx = row[x * 4 + 0] / 255.0f * 2.0f - 1.0f;
+							float ny = row[x * 4 + 1] / 255.0f * 2.0f - 1.0f;
+							float nz = row[x * 4 + 2] / 255.0f * 2.0f - 1.0f;
+							float len = sqrtf(nx * nx + ny * ny + nz * nz);
+							lengthSum += len;
+							if (len > 0.5f)
+								valid++;
+							normalCounted++;
+						}
+					}
+					Context->Unmap(GIDebugNormalStaging, 0);
+					char normalStats[200];
+					snprintf(normalStats, sizeof(normalStats), "GI: normal buffer %d of %d valid, mean length %.3f",
+						valid, normalCounted, normalCounted > 0 ? lengthSum / normalCounted : 0.0f);
+					LogMessage(normalStats);
+				}
+			}
+		}
 	}
 
 	// Composite: add the indirect term over the scene, the same way bloom adds its glow.

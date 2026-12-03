@@ -779,12 +779,18 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				return min(c / 6.0, float3(1.0, 1.0, 1.0));
 			}
 
-			float3 sampleNormal(float2 uv)
+			// The surface normal, from the scene pass when it is there, and from the depth
+			// derivatives when it is not. The buffer is the better source, but a pixel the surface
+			// pass did not write decodes to zero length, and a zero normal sends every ray into the
+			// wall behind the surface, which returns no light at all.
+			float3 sampleNormal(float2 uv, float3 pos, float2 texel)
 			{
 				int2 p = clamp(int2(uv * Screen.zw), int2(0, 0), int2(Screen.zw) - 1);
 				float3 n = texNormal.Load(int3(p, 0)).xyz * 2.0 - 1.0;
 				float len = length(n);
-				return len > 1e-4 ? n / len : float3(0.0, 0.0, -1.0);
+				if (len > 0.5)
+					return n / len;
+				return normalAt(uv, pos, texel);
 			}
 
 			Output main(Input input)
@@ -819,7 +825,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 				// Straight from the surface pass. A normal fitted from four depth taps is wrong at
 				// every curved edge, and wrong normals are exactly what made this noisy.
-				float3 n = sampleNormal(uv);
+				float3 n = sampleNormal(uv, pos, texel);
 				float3 tangent = normalize(abs(n.z) < 0.9 ? cross(n, float3(0.0, 0.0, 1.0)) : cross(n, float3(1.0, 0.0, 0.0)));
 				float3 bitangent = cross(n, tangent);
 
@@ -879,7 +885,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 						if (difference > 0.0 && difference < thickness && lateral < thickness * 2.0)
 						{
-							float3 hitNormal = sampleNormal(huv);
+							float3 hitNormal = sampleNormal(huv, hp, texel);
 							// Two cosines: how far the hit surface faces the ray, and how far the
 							// receiving surface faces the ray. Single power falloff, because squaring
 							// it left the term too dim to see once the divisor stopped inflating it.

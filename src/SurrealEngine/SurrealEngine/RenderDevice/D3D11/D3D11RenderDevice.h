@@ -451,6 +451,7 @@ private:
 	// steady look identical in a single sample.
 	int GIDebugRemaining = 0;
 	ComPtr<ID3D11Texture2D> GIDebugStaging;
+	ComPtr<ID3D11Texture2D> GIDebugNormalStaging;
 	uint8_t SavedAntialiasMode = 2;
 	float RProjZ = 0.0f;
 	float RFX2 = 0.0f;
