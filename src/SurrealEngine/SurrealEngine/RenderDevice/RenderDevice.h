@@ -88,6 +88,10 @@ struct SurfaceInfo
 	TextureInfo* DetailTexture = nullptr;
 	TextureInfo* FogMap = nullptr;
 
+	// The zone's ambient light, for live (non-lightmapped) level shading. Set for every
+	// level surface; zero elsewhere.
+	vec3 Ambient;
+
 	// Real lights reaching this surface, filled for level geometry so the renderer can
 	// shade bump maps per pixel. Empty for everything else.
 	enum { MaxSurfaceLights = 8 };
@@ -186,6 +190,7 @@ public:
 	bool PackNormalMaps = true;
 	bool PackHeightMaps = true;
 	bool PackPerPixel = true;		// shade bump maps from the level's lights
+	bool PackDynamicLighting = false;	// light level geometry live instead of from the lightmap
 	float PackRelief = 0.5f;		// 0..1, scales the parallax depth
 	bool PackTessellation = false;
 	// Tessellation is implemented (hull/domain shaders in Scene.tesc/tese) but the console row is

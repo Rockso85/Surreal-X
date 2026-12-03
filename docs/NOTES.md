@@ -873,3 +873,21 @@ If this is ever revisited it needs its own static vertex buffers per surface (bu
 frame), heights shared across neighbouring surfaces instead of per-surface means, and an acceptance
 that the pack's maps are shading data - the result would still be a subtle unevenness, not carved
 bricks. The per-pixel relief the pack was made for is unaffected and remains the shipped look.
+
+## Live level lighting (1.1.19)
+
+`Settings > Lighting`, `SurrealConsole/DynamicLighting`, off by default. When on, `DrawComplexSurface`
+sets flag 2048 on lightmapped level surfaces and clears flag 1, so the shader takes the live branch
+instead of the lightmap multiply: zone ambient (from `hsbtorgb` of the zone's ambient hue, saturation
+and brightness, handed over in `SurfaceInfo::Ambient`) plus every light in the surface's list, each
+`GetLightColor` x `LightDistanceFalloff` x n.l - the same inputs `LightmapBuilder` bakes. `VisibleNode`
+now runs the light query for every level surface when the mode is on, not only for surfaces with a
+normal map.
+
+Known gap: no shadows. The bake shadow-tests every light (`Shadowmap`) at load; the live path has none,
+so light passes through walls and surfaces facing a light are lit evenly. The plan for the next stage
+is per-light shadow maps rendered once at load - the level is static, so a cube map per static light is
+a one-off cost - sampled with PCF inside this loop, with lights that move re-baked on the frame they
+move. Per-frame shadow maps for every light were ruled out: a point light is six depth passes and
+Unreal rooms carry ten to twenty lights in view, on a renderer already submitting a draw call per
+surface batch.

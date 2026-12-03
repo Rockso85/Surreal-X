@@ -359,6 +359,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 				bool hasBump = (input.flags & 128) != 0;
 				bool hasHeight = (input.flags & 256) != 0;
+				bool liveLighting = (input.flags & 2048) != 0;
 
 				float2 uv = input.texCoord;
 				// Derivatives of the untouched texture coordinates. The parallax shifts uv inside a
@@ -368,7 +369,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float2 uvDy = ddy(input.texCoord);
 				float3 toEye = normalize(-input.viewPos);
 				float3 tangent, bitangent, viewNormal;
-				if (hasBump || hasHeight)
+				if (hasBump || hasHeight || liveLighting)
 					packFrame(input.viewPos, uv, tangent, bitangent, viewNormal);
 
 				// At 0% the pack must be invisible: no march at all, the wall is vanilla.
@@ -471,7 +472,29 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					output.outColor *= darkClamp(textureMacro(input.texCoord3));
 				}
 
-				if ((input.flags & 1) != 0) // Lightmap
+				if ((input.flags & 2048) != 0)
+				{
+					// Live level lighting. Same formula the lightmap bake uses - the zone's
+					// ambient plus every light's colour, falloff and n.l - but evaluated here,
+					// so it follows the lights as they are now instead of a texture baked at
+					// load. Shadows are the missing half: there is no shadow lookup yet.
+					float3 lit = PackAmbient.rgb;
+					int levelLights = (int)PackParams.x;
+					for (int i = 0; i < levelLights; i++)
+					{
+						float3 lightVector = PackLightPos[i].xyz - input.viewPos;
+						float lenSqr = dot(lightVector, lightVector);
+						float distSqr = lenSqr * PackLightPos[i].w;
+						if (distSqr >= 1.0)
+							continue;
+
+						float attenuation = lightFalloff(distSqr);
+						float3 lightDir = lightVector * rsqrt(max(lenSqr, 1e-6));
+						lit += PackLightColor[i].rgb * (attenuation * saturate(dot(viewNormal, lightDir)));
+					}
+					output.outColor.rgb *= saturate(lit) * oneXBlending;
+				}
+				else if ((input.flags & 1) != 0) // Lightmap
 				{
 					output.outColor.rgb *= textureLightmap(input.texCoord2).rgb * oneXBlending;
 				}

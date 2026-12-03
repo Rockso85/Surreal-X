@@ -8,6 +8,7 @@
 #include "Packages/Engine/Resources/Level/UModel.h"
 #include "Packages/Engine/Actors/Info/UZoneInfo.h"
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
+#include "Math/hsb.h"
 
 void VisibleNode::Draw(VisibleFrame* frame)
 {
@@ -84,10 +85,15 @@ void VisibleNode::Draw(VisibleFrame* frame)
 	surfaceinfo.LightMap = lightmap.NumMips != 0 ? &lightmap : nullptr;
 	surfaceinfo.FogMap = fogmap.NumMips != 0 ? &fogmap : nullptr;
 
-	// Lights that reach this surface, for the bump mapping in the renderer. The centre and
-	// radius come from the polygon itself so the query only sees lights that can matter, and
-	// it is skipped entirely unless this texture has a normal map and the feature is on.
-	if (frame->Device->PackNormalMaps && tex && !tex->BumpMipmaps.empty())
+	// The zone's ambient term, which live lighting needs as its base. hsbtorgb is the same
+	// conversion the lightmap bake uses, so a dynamically lit surface starts from the colour
+	// the baked one would have had.
+	surfaceinfo.Ambient = hsbtorgb(zoneActor->AmbientHue(), zoneActor->AmbientSaturation(), zoneActor->AmbientBrightness());
+
+	// Lights that reach this surface: for the bump mapping in the renderer, and for live level
+	// lighting where every lightmapped polygon needs its own list. The centre and radius come
+	// from the polygon itself so the query only sees lights that can matter.
+	if (frame->Device->PackDynamicLighting || (frame->Device->PackNormalMaps && tex && !tex->BumpMipmaps.empty()))
 	{
 		vec3 aabbMin = points[0];
 		vec3 aabbMax = points[0];

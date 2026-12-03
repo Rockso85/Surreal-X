@@ -2266,6 +2266,8 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 	// y scales how strongly the relief is shaded (and therefore how far vanilla the walls are),
 	// z how deep the parallax goes, w whether the level's lights are used at all.
 	info.packlights.Params = vec4((float)lightCount, PackRelief, 0.001f + 0.011f * PackRelief * PackRelief, PackPerPixel ? 1.0f : 0.0f);
+	// Live level lighting starts from the zone's ambient, exactly as the lightmap bake does.
+	info.packlights.Ambient = vec4(Surface.Ambient, 1.0f);
 	for (int i = 0; i < lightCount; i++)
 	{
 		vec4 viewPos = SceneConstants.ObjectToView * vec4(Surface.LightLocations[i], 1.0f);
@@ -2323,6 +2325,13 @@ void D3D11RenderDevice::DrawComplexSurfaceFaces(const ComplexSurfaceInfo& info)
 	if (LightMode == 1) flags |= 64;
 	if (info.bumpmap != nulltex) flags |= 128;
 	if (info.heightmap != nulltex) flags |= 256;
+	// Live level lighting replaces the lightmap rather than adding to it: the shader evaluates
+	// the same lights and ambient the bake used, so applying both would count them twice.
+	if (PackDynamicLighting && info.lightmap != nulltex)
+	{
+		flags &= ~1u;
+		flags |= 2048;
+	}
 
 	SurfaceVertexMapping mapping;
 	mapping.XAxis = info.facet->MapCoords.XAxis;

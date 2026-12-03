@@ -203,6 +203,8 @@ void Engine::Run()
 	// the game. On by default so a pack looks as intended out of the box.
 	consoleSurfaceDetail = IniBool("SurrealConsole", "DetailMaps", true);
 	consolePerPixel = IniBool("SurrealConsole", "PerPixelLighting", true);
+	// Live level lighting: off by default until it has been seen next to the baked look.
+	consoleDynamicLighting = IniBool("SurrealConsole", "DynamicLighting", false);
 	consoleRelief = atoi(packages->GetIniValue("user", "SurrealConsole", "ReliefIntensity", "50").c_str()) * 0.01f;
 	if (!(consoleRelief >= 0.0f && consoleRelief <= 1.0f))
 		consoleRelief = 0.5f;
@@ -237,6 +239,7 @@ void Engine::Run()
 		device->PackNormalMaps = consoleSurfaceDetail;
 		device->PackHeightMaps = consoleSurfaceDetail;
 		device->PackPerPixel = consolePerPixel;
+		device->PackDynamicLighting = consoleDynamicLighting;
 		device->PackRelief = consoleRelief;
 	}
 
@@ -2576,9 +2579,10 @@ namespace
 			SurfaceDetail = 10,
 			PerPixelLighting = 11,
 			ReliefIntensity = 12,
-			MusicVolume = 13,
-			SoundVolume = 14,
-			Back = 15
+			DynamicLighting = 13,
+			MusicVolume = 14,
+			SoundVolume = 15,
+			Back = 16
 	};
 
 	// Fixed number of writable slots; the load page lists only the ones that exist.
@@ -2663,9 +2667,11 @@ void Engine::BuildConsoleOverlayPage()
 		addItem("Bump and height maps: " + OnOff(consoleSurfaceDetail), 10);
 		addItem("Per-pixel lighting: " + OnOff(consolePerPixel), 11);
 		addItem("Relief intensity: " + Percent(consoleRelief), 12);
-		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 13);
-		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 14);
-		addItem("Back", 15);
+		// Light the level from its live lights instead of the baked lightmaps.
+		addItem("Lighting: " + (consoleDynamicLighting ? std::string("Dynamic") : std::string("Baked")), 13);
+		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 14);
+		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 15);
+		addItem("Back", 16);
 	}
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save)
 	{
@@ -2817,6 +2823,10 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			ApplyReliefIntensity(consoleRelief + step * 0.05f);
 			BuildConsoleOverlayPage();
 			break;
+		case ConsoleOverlaySetting::DynamicLighting:
+			ApplyDynamicLighting(step > 0.0f);
+			BuildConsoleOverlayPage();
+			break;
 		case ConsoleOverlaySetting::MusicVolume:
 			ApplyMusicVolume(consoleMenuMusicVolume + (int)(step * 26.0f));
 			BuildConsoleOverlayPage();
@@ -2859,6 +2869,10 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			break;
 		case ConsoleOverlaySetting::PerPixelLighting:
 			ApplyPerPixelLighting(!consolePerPixel);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::DynamicLighting:
+			ApplyDynamicLighting(!consoleDynamicLighting);
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::Back:
@@ -3330,6 +3344,17 @@ void Engine::ApplyReliefIntensity(float value)
 	// Whole percent in the ini: std::to_string on a float follows the C locale.
 	packages->SetIniValue("user", "SurrealConsole", "ReliefIntensity", std::to_string((int)(value * 100.0f + 0.5f)));
 	LogMessage("Console menu: relief intensity " + std::to_string((int)(value * 100.0f + 0.5f)) + "%");
+}
+
+void Engine::ApplyDynamicLighting(bool enabled)
+{
+	// Live lighting costs a light query per level surface every frame and a per-pixel loop, so
+	// it is its own switch and says which mode it is in when it changes.
+	consoleDynamicLighting = enabled;
+	if (window && window->GetRenderDevice())
+		window->GetRenderDevice()->PackDynamicLighting = enabled;
+	packages->SetIniValue("user", "SurrealConsole", "DynamicLighting", enabled ? "True" : "False");
+	LogMessage(std::string("Console menu: level lighting ") + (enabled ? "dynamic" : "baked"));
 }
 
 void Engine::ApplySurfaceDetail(bool enabled)

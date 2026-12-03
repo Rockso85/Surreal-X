@@ -157,6 +157,7 @@ public:
 	void ApplyAutoSwitch(bool enabled);
 	void ApplyCrosshair(bool enabled);
 	void ApplySurfaceDetail(bool enabled);
+	void ApplyDynamicLighting(bool enabled);
 	void ApplyPerPixelLighting(bool enabled);
 	void ApplyReliefIntensity(float value);
 	void ApplyVibration(int intensity);
@@ -234,6 +235,8 @@ public:
 	bool consoleCrosshair = true;
 	bool consoleSurfaceDetail = true;
 	bool consolePerPixel = true;
+	// Live level lighting instead of the baked lightmaps. Off by default.
+	bool consoleDynamicLighting = false;
 	float consoleRelief = 0.5f;
 	// 0..10, 0 meaning off; firing, taking damage and landing scale by it.
 	int consoleVibration = 10;

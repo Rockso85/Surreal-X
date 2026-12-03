@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.1.18 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.1.19 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
@@ -35,7 +35,7 @@ of retail Store distribution — this is a Developer Mode homebrew package.
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.18.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.19.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -64,8 +64,8 @@ without touching the console.
 | Start | Console menu |
 
 Deadzone, look inversion, sensitivity, auto aim, crosshair, vibration, brightness, HUD scale,
-field of view, music and sound volume, the bump and height maps with their per-pixel lighting
-and relief intensity all live in the console menu under **Settings**.
+field of view, music and sound volume, the bump and height maps with their per-pixel lighting,
+relief intensity and the level lighting mode all live in the console menu under **Settings**.
 
 ## Console menu
 
@@ -110,6 +110,31 @@ level's lights, for both geometry and actors; off leaves the relief unshaded and
 vertex lighting) and `Relief intensity` (0-100%). They are saved as `SurrealConsole/DetailMaps`,
 `SurrealConsole/PerPixelLighting` and `SurrealConsole/ReliefIntensity`, so a pack can also be
 compared against the original look by switching the first row off.
+
+## Lighting
+
+`Settings > Lighting` picks how level geometry is lit: `Baked` (default) or `Dynamic`. It is saved as
+`SurrealConsole/DynamicLighting`.
+
+Baked is Unreal's own model, computed by this port at load: the zone's ambient plus every light that
+touches a surface, each with attenuation and n.l, shadow-tested against the level and written into
+that surface's lightmap. The pixel shader multiplies the texture by that lightmap.
+
+Dynamic skips the lightmap entirely and evaluates the same formula per pixel every frame, from the
+zone's ambient and up to eight lights gathered per surface from the engine's light tree - the same
+lights and the same falloff the bake uses, so the brightness matches. The point is that the lighting
+is live: a light that changes during play changes the walls with it.
+
+What Dynamic does **not** have yet is shadows. The bake shadow-tests each light against the level;
+the live path has no shadow lookup, so a light shines through walls and every surface facing it is
+lit evenly. That is the next piece of work: per-light shadow maps rendered once at load (the level is
+static), sampled in this same loop, with lights that move re-baked when they move. All lights will
+cast shadows that way; re-rendering shadow maps for every light every frame is not affordable at this
+renderer's draw-call rate.
+
+Cost of Dynamic: the light query runs for every visible level surface instead of only pack surfaces,
+and the fragment shader runs up to eight lights per pixel where it used one lightmap sample. Expect a
+measurable frame-rate cost even before shadows.
 
 ## Building from source
 
