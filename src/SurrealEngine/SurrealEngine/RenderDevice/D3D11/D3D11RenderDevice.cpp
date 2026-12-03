@@ -3724,6 +3724,24 @@ void D3D11RenderDevice::RenderShadowFaces(int index, const vec3& location, float
 	Context->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedTargets, savedDepth);
 	if (savedViewportCount > 0)
 		Context->RSSetViewports(savedViewportCount, savedViewports);
+
+	// Worse than the targets: the scene binds its vertex shader, vertex buffer, index buffer,
+	// input layout and vertex constant buffer once for the whole frame, and DrawEntry never
+	// re-binds them. Leaving the depth pass's vec3 buffer and depth-only vertex shader in place
+	// meant every later draw in the frame transformed geometry with the shadow shader: black
+	// screen, while the draw counters kept climbing.
+	{
+		UINT stride = sizeof(D3D11SceneVertex);
+		UINT offset = 0;
+		ID3D11Buffer* vertexBuffers[1] = { ScenePass.VertexBuffer.get() };
+		ID3D11Buffer* sceneConstants[1] = { ScenePass.ConstantBuffer.get() };
+		Context->IASetVertexBuffers(0, 1, vertexBuffers, &stride, &offset);
+		Context->IASetIndexBuffer(ScenePass.IndexBuffer, DXGI_FORMAT_R32_UINT, 0);
+		Context->IASetInputLayout(ScenePass.InputLayout);
+		Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		Context->VSSetShader(ScenePass.VertexShader, nullptr, 0);
+		Context->VSSetConstantBuffers(0, 1, sceneConstants);
+	}
 	for (int i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++)
 	{
 		if (savedTargets[i])

@@ -1156,3 +1156,15 @@ climbing (98k surfaces, 469 actor triangles) while the screen was black, which i
 render target rather than a crash.
 
 The pass now saves and restores both the OM targets and the rasteriser viewport around itself.
+
+## The shadow pass and frame-scope state (1.1.37)
+
+1.1.36 restored the render targets and viewport, which was still not enough. The scene binds its
+**vertex shader, vertex buffer, index buffer, input layout and vertex constant buffer once per frame**
+in `Clear`, and `DrawEntry` never re-binds any of them. The depth pass replaced all five, so from the
+first frame of a level every subsequent scene draw transformed geometry with the depth-only shader into a
+vec3 buffer: a black screen with draw counters still climbing, and no crash to point at it.
+
+`RenderShadowFaces` now restores the OM targets, viewport, input-assembler state, vertex shader and vertex
+constant buffer before returning. Any future pass that runs mid-frame has to put back exactly what
+`Clear` binds once, or the frame renders into a shader it did not choose.
