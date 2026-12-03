@@ -10,6 +10,7 @@
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
 #include "Packages/Engine/Resources/Level/UPolys.h"
+#include "Math/hsb.h"
 
 bool VisibleBrush::Draw(VisibleFrame* frame, UActor* actor, bool translucentPass)
 {
@@ -32,13 +33,13 @@ bool VisibleBrush::Draw(VisibleFrame* frame, UActor* actor, bool translucentPass
 
 	for (const Poly& poly : brush->Polys->Polys)
 	{
-		if (DrawBrushPoly(frame, brush, poly, 0, mover, translucentPass))
+		if (DrawBrushPoly(frame, brush, poly, 0, mover, brushframe.ObjectToWorld, translucentPass))
 			needTranslucentPass = true;
 	}
 
 	for (const Poly& poly : brush->Polys->Polys)
 	{
-		if (DrawBrushPoly(frame, brush, poly, 1, mover, translucentPass))
+		if (DrawBrushPoly(frame, brush, poly, 1, mover, brushframe.ObjectToWorld, translucentPass))
 			needTranslucentPass = true;
 	}
 
@@ -46,7 +47,7 @@ bool VisibleBrush::Draw(VisibleFrame* frame, UActor* actor, bool translucentPass
 	return needTranslucentPass;
 }
 
-bool VisibleBrush::DrawBrushPoly(VisibleFrame* frame, UModel* model, const Poly& poly, int pass, UMover* mover, bool translucentPass)
+bool VisibleBrush::DrawBrushPoly(VisibleFrame* frame, UModel* model, const Poly& poly, int pass, UMover* mover, const mat4& objectToWorld, bool translucentPass)
 {
 	uint32_t PolyFlags = poly.PolyFlags;
 
@@ -118,6 +119,33 @@ bool VisibleBrush::DrawBrushPoly(VisibleFrame* frame, UModel* model, const Poly&
 	surfaceinfo.PolyFlags = PolyFlags;
 	surfaceinfo.LightMap = lightmap.NumMips != 0 ? &lightmap : nullptr;
 	surfaceinfo.FogMap = fogmap.NumMips != 0 ? &fogmap : nullptr;
+
+	// Doors, lifts and switches are movers, and this is the only draw path they take. Without the
+	// zone ambient and their own light list they were shaded from an uninitialised Ambient (garbage,
+	// which is why they came out blue or black) while the room around them was lit normally.
+	surfaceinfo.Ambient = hsbtorgb(zoneActor->AmbientHue(), zoneActor->AmbientSaturation(), zoneActor->AmbientBrightness());
+
+	if (frame->Device->PackDynamicLighting && numverts > 0)
+	{
+		vec3 center(0.0f);
+		for (int j = 0; j < numverts; j++)
+			center += (objectToWorld * vec4(points[j], 1.0f)).xyz();
+		center *= 1.0f / numverts;
+
+		float surfaceRadius = 1.0f;
+		for (int j = 0; j < numverts; j++)
+			surfaceRadius = std::max(surfaceRadius, length((objectToWorld * vec4(points[j], 1.0f)).xyz() - center));
+
+		LightSystem::SurfaceLightSample samples[SurfaceInfo::MaxSurfaceLights];
+		int numLights = engine->Level->Light.CollectSurfaceLights(center, surfaceRadius, samples, SurfaceInfo::MaxSurfaceLights, (PolyFlags & PF_SpecialLit) != 0);
+		surfaceinfo.NumLights = numLights;
+		for (int j = 0; j < numLights; j++)
+		{
+			surfaceinfo.LightLocations[j] = samples[j].Location;
+			surfaceinfo.LightColors[j] = samples[j].Color;
+			surfaceinfo.LightInvRadiusSquared[j] = samples[j].InvRadiusSquared;
+		}
+	}
 
 	frame->Device->DrawComplexSurface(surfaceinfo, facet);
 	return false;

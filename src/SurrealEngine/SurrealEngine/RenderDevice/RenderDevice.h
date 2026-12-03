@@ -88,9 +88,9 @@ struct SurfaceInfo
 	TextureInfo* DetailTexture = nullptr;
 	TextureInfo* FogMap = nullptr;
 
-	// The zone's ambient light, for live (non-lightmapped) level shading. Set for every
-	// level surface; zero elsewhere.
-	vec3 Ambient;
+	// The zone's ambient light, for live (non-lightmapped) level shading. Zero unless a draw
+	// path fills it in: a path that forgets must shade as unlit, not as whatever was on the stack.
+	vec3 Ambient = vec3(0.0f);
 
 	// Real lights reaching this surface, filled for level geometry so the renderer can
 	// shade bump maps per pixel. Empty for everything else.

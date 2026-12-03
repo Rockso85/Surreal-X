@@ -1062,3 +1062,13 @@ the flat 0.002 bias. Everything self-shadowed by a margin that changed as the ca
 and flickers. Faces are now 192x192 and the bias is scaled with the texel's world footprint,
 `(axis * 2 / 192 * 1.5 + 2.0) / (far - 1)`, so it tracks the resolution instead of fighting it.
 `SHADOW_FACE_SIZE` in `Scene.frag` must stay equal to `ShadowFaceSize` in `D3D11RenderDevice.h`.
+
+## Mover lighting (1.1.31)
+
+Doors, lifts and switches are `UMover`s, and `VisibleBrush::DrawBrushPoly` is the only path they take.
+It never set `SurfaceInfo::Ambient` and never gathered a light list, so once live lighting landed in
+1.1.19 they were shaded from an **uninitialised** `vec3 Ambient` - stack garbage, which is why they
+came out blue (a stale colour) or black (zeros) while the room around them was lit correctly. The struct
+member now defaults to zero so no path can shade from garbage again, and the mover path fills the zone
+ambient plus its own surface light list exactly the way `VisibleNode` does for level geometry, using the
+mover's own transform for the world-space polygon centre and radius.
