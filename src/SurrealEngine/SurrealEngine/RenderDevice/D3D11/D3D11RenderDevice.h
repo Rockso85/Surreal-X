@@ -85,6 +85,10 @@ struct D3D11GIPushConstants
 	vec4 ProjParams;	// x = near, y = far, z = tan(fov/2), w = aspect
 	vec4 GIParams;		// x = strength, y = radius in view units, z = steps, w = frame counter
 	vec4 Screen;		// xy = gi buffer size, zw = scene size
+	mat4 CameraToWorld;
+	mat4 WorldToViewPrev;
+	mat4 ProjectionPrev;
+	vec4 HistoryParams;	// x = history valid, y = how much of it to keep
 };
 
 class D3D11RenderDevice : public RenderDevice
@@ -175,9 +179,12 @@ public:
 		ComPtr<ID3D11ShaderResourceView> HitBufferShaderView;
 
 		// Screen-space global illumination: half resolution ray march, added over the scene.
-		ComPtr<ID3D11Texture2D> GIBuffer;
-		ComPtr<ID3D11RenderTargetView> GIBufferView;
-		ComPtr<ID3D11ShaderResourceView> GIBufferShaderView;
+		// Two of them: last frame's result is reprojected and reused as history, which is what
+		// stops the term from being rebuilt out of only what this frame happens to see.
+		ComPtr<ID3D11Texture2D> GIBuffer[2];
+		ComPtr<ID3D11RenderTargetView> GIBufferView[2];
+		ComPtr<ID3D11ShaderResourceView> GIBufferShaderView[2];
+		int GIBufferIndex = 0;
 		ComPtr<ID3D11ShaderResourceView> DepthShaderView;
 		int GIBufferSizeX = 0;
 		int GIBufferSizeY = 0;
@@ -427,6 +434,9 @@ private:
 	SceneNode* CurrentFrame = nullptr;
 	float Aspect = 0.0f;
 	int GIFrameCounter = 0;
+	mat4 GIPrevWorldToView = mat4::identity();
+	mat4 GIPrevProjection = mat4::identity();
+	bool GIPrevValid = false;
 	// A silent gather and a dim one look the same on screen, so the first frame after enabling
 	// reads the half resolution buffer back and reports what is actually in it.
 	bool GIDebugPending = true;

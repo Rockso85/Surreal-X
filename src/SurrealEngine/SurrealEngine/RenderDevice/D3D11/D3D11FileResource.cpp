@@ -697,6 +697,10 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float4 ProjParams;	// x = near, y = far, z = tan(fov/2), w = aspect
 				float4 GIParams;	// x = strength, y = radius, z = steps, w = frame
 				float4 Screen;		// xy = gi size, zw = scene size
+				float4x4 CameraToWorld;
+				float4x4 WorldToViewPrev;
+				float4x4 ProjectionPrev;
+				float4 HistoryParams;	// x = history valid, y = how much to keep
 			}
 
 			SamplerState samplerTex
@@ -707,6 +711,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			};
 
 			Texture2D tex;
+			Texture2D<float4> texHistory;
 
 			#if defined(GI_MSAA)
 			Texture2DMS<float> texDepth;
@@ -756,7 +761,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				// Nothing was drawn here: no surface to bounce off.
 				if (depth >= 0.9999 || depth <= 0.0)
 				{
-					output.outColor = float4(0.0, 0.0, 0.0, 1.0);
+					output.outColor = float4(0.0, 0.0, 0.0, 0.0);
 					return output;
 				}
 
@@ -773,7 +778,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				spread = max(max(abs(zRight - pos.z), abs(zLeft - pos.z)), max(abs(zDown - pos.z), abs(zUp - pos.z)));
 				if (spread > max(pos.z * 0.08, 4.0))
 				{
-					output.outColor = float4(0.0, 0.0, 0.0, 1.0);
+					output.outColor = float4(0.0, 0.0, 0.0, 0.0);
 					return output;
 				}
 
@@ -861,7 +866,32 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float divisor = max(hits, 2.0);
 				float confidence = saturate(hits * 0.25);
 				float3 gi = saturate(indirect / divisor * confidence * 10.0);
-				output.outColor = float4(gi, 1.0);
+
+				// Reproject last frame's value for this surface and keep most of it. Without this
+				// the term is rebuilt from scratch every frame out of whatever the camera happens
+				// to see, which is exactly why it appeared to travel with the view.
+				if (HistoryParams.x > 0.5)
+				{
+					float3 world = mul(CameraToWorld, float4(pos, 1.0)).xyz;
+					float4 prevView = mul(WorldToViewPrev, float4(world, 1.0));
+					float4 prevClip = mul(ProjectionPrev, prevView);
+					if (prevClip.w > 0.0)
+					{
+						float2 prevUv = float2(prevClip.x / prevClip.w * 0.5 + 0.5, 0.5 - prevClip.y / prevClip.w * 0.5);
+						if (prevUv.x >= 0.0 && prevUv.x <= 1.0 && prevUv.y >= 0.0 && prevUv.y <= 1.0)
+						{
+							float4 history = texHistory.SampleLevel(samplerTex, prevUv, 0);
+							// Alpha is the view depth of the surface that produced the history
+							// value. If it does not match where this pixel was, that surface was not
+							// visible last frame and there is nothing valid to reuse.
+							float tolerance = max(abs(prevView.z) * 0.05, 2.0);
+							if (history.a > 0.0 && abs(history.a - prevView.z) < tolerance)
+								gi = lerp(gi, history.rgb, saturate(HistoryParams.y));
+						}
+					}
+				}
+
+				output.outColor = float4(gi, pos.z);
 				return output;
 			}
 		)";

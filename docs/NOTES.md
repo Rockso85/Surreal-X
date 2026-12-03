@@ -1456,3 +1456,26 @@ gain this is about five times brighter than 1.51 at equal strength.
 
 The readback now converts half to float properly, and reports how many samples are lit, which
 distinguishes a sparse gather from a dim one.
+
+## Stage two: temporal reprojection (1.1.53)
+
+The last structural weakness was that the term was rebuilt from scratch every frame out of exactly
+what the camera could see, so it read as being painted on the view.
+
+The GI buffer is now two half resolution targets that ping pong. Each frame the march writes the
+current result plus the view depth of the surface that produced it into one, and reads last frame's
+from the other, reprojected:
+
+- world position from the pixel's view position through the inverse of `WorldToView`
+- back into last frame's view space, then last frame's projection
+- reuse the history value only if the stored depth matches the reprojected depth, which is the
+  disocclusion test: a surface that was behind something last frame gets no history
+- otherwise blend most of the history in (`HistoryParams.y`, 0.85) so the value persists on the
+  surface instead of being recomputed from the current view
+
+The math library has no mat4 inverse, so one is written out by cofactor expansion in the device.
+That is the only reason this is possible at all: reprojection needs the camera to world direction.
+
+Expect slower response to a newly revealed surface by design (one frame of history at 0.85 decays in
+about a dozen frames), and expect the term to finally stay where the geometry is while the camera
+turns.

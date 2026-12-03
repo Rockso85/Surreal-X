@@ -659,9 +659,13 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 	SceneBuffers.PPHitBufferView.reset();
 	SceneBuffers.DepthBufferView.reset();
 	SceneBuffers.DepthShaderView.reset();
-	SceneBuffers.GIBufferShaderView.reset();
-	SceneBuffers.GIBufferView.reset();
-	SceneBuffers.GIBuffer.reset();
+	for (int i = 0; i < 2; i++)
+	{
+		SceneBuffers.GIBufferShaderView[i].reset();
+		SceneBuffers.GIBufferView[i].reset();
+		SceneBuffers.GIBuffer[i].reset();
+	}
+	SceneBuffers.GIBufferIndex = 0;
 	for (int i = 0; i < 2; i++)
 	{
 		SceneBuffers.PPImageShaderView[i].reset();
@@ -844,17 +848,26 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 	texDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
 	texDesc.SampleDesc.Count = 1;
 	texDesc.SampleDesc.Quality = 0;
-	result = Device->CreateTexture2D(&texDesc, nullptr, SceneBuffers.GIBuffer.TypedInitPtr());
-	ThrowIfFailed(result, "CreateTexture2D(GIBuffer) failed");
-	SetDebugName(SceneBuffers.GIBuffer, "SceneBuffers.GIBuffer");
+	const float zeroColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	for (int i = 0; i < 2; i++)
+	{
+		result = Device->CreateTexture2D(&texDesc, nullptr, SceneBuffers.GIBuffer[i].TypedInitPtr());
+		ThrowIfFailed(result, "CreateTexture2D(GIBuffer) failed");
+		SetDebugName(SceneBuffers.GIBuffer[i], "SceneBuffers.GIBuffer");
 
-	result = Device->CreateRenderTargetView(SceneBuffers.GIBuffer, nullptr, SceneBuffers.GIBufferView.TypedInitPtr());
-	ThrowIfFailed(result, "CreateRenderTargetView(GIBuffer) failed");
-	SetDebugName(SceneBuffers.GIBufferView, "SceneBuffers.GIBufferView");
+		result = Device->CreateRenderTargetView(SceneBuffers.GIBuffer[i], nullptr, SceneBuffers.GIBufferView[i].TypedInitPtr());
+		ThrowIfFailed(result, "CreateRenderTargetView(GIBuffer) failed");
+		SetDebugName(SceneBuffers.GIBufferView[i], "SceneBuffers.GIBufferView");
 
-	result = Device->CreateShaderResourceView(SceneBuffers.GIBuffer, nullptr, SceneBuffers.GIBufferShaderView.TypedInitPtr());
-	ThrowIfFailed(result, "CreateShaderResourceView(GIBuffer) failed");
-	SetDebugName(SceneBuffers.GIBufferShaderView, "SceneBuffers.GIBufferShaderView");
+		result = Device->CreateShaderResourceView(SceneBuffers.GIBuffer[i], nullptr, SceneBuffers.GIBufferShaderView[i].TypedInitPtr());
+		ThrowIfFailed(result, "CreateShaderResourceView(GIBuffer) failed");
+		SetDebugName(SceneBuffers.GIBufferShaderView[i], "SceneBuffers.GIBufferShaderView");
+
+		// A cleared depth of zero tells the history test there is nothing to reuse.
+		Context->ClearRenderTargetView(SceneBuffers.GIBufferView[i], zeroColor);
+	}
+	SceneBuffers.GIBufferIndex = 0;
+	GIPrevValid = false;
 
 	int bloomWidth = width;
 	int bloomHeight = height;
@@ -1352,9 +1365,13 @@ void D3D11RenderDevice::ReleaseSceneBuffers()
 	SceneBuffers.PPHitBufferView.reset();
 	SceneBuffers.DepthBufferView.reset();
 	SceneBuffers.DepthShaderView.reset();
-	SceneBuffers.GIBufferShaderView.reset();
-	SceneBuffers.GIBufferView.reset();
-	SceneBuffers.GIBuffer.reset();
+	for (int i = 0; i < 2; i++)
+	{
+		SceneBuffers.GIBufferShaderView[i].reset();
+		SceneBuffers.GIBufferView[i].reset();
+		SceneBuffers.GIBuffer[i].reset();
+	}
+	SceneBuffers.GIBufferIndex = 0;
 	for (int i = 0; i < 2; i++)
 	{
 		SceneBuffers.PPImageShaderView[i].reset();
@@ -1557,6 +1574,42 @@ void D3D11RenderDevice::ComputeBlurSamples(int sampleCount, float blurAmount, fl
 	}
 }
 
+// 4x4 inverse by cofactor expansion. The math library provides an inverse for mat3 only, and
+// reprojection needs the camera to world direction.
+static mat4 InvertMatrix(const mat4& m)
+{
+	float a[16];
+	for (int i = 0; i < 16; i++)
+		a[i] = m[i];
+
+	float inv[16];
+	inv[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15] + a[9] * a[7] * a[14] + a[13] * a[6] * a[11] - a[13] * a[7] * a[10];
+	inv[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15] - a[8] * a[7] * a[14] - a[12] * a[6] * a[11] + a[12] * a[7] * a[10];
+	inv[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15] + a[8] * a[7] * a[13] + a[12] * a[5] * a[11] - a[12] * a[7] * a[9];
+	inv[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14] - a[8] * a[6] * a[13] - a[12] * a[5] * a[10] + a[12] * a[6] * a[9];
+	inv[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15] - a[9] * a[3] * a[14] - a[13] * a[2] * a[11] + a[13] * a[3] * a[10];
+	inv[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15] + a[8] * a[3] * a[14] + a[12] * a[2] * a[11] - a[12] * a[3] * a[10];
+	inv[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15] - a[8] * a[3] * a[13] - a[12] * a[1] * a[11] + a[12] * a[3] * a[9];
+	inv[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14] + a[8] * a[2] * a[13] + a[12] * a[1] * a[10] - a[12] * a[2] * a[9];
+	inv[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15] + a[5] * a[3] * a[14] + a[13] * a[2] * a[7] - a[13] * a[3] * a[6];
+	inv[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15] - a[4] * a[3] * a[14] - a[12] * a[2] * a[7] + a[12] * a[3] * a[6];
+	inv[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15] + a[4] * a[3] * a[13] + a[12] * a[1] * a[7] - a[12] * a[3] * a[5];
+	inv[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14] - a[4] * a[2] * a[13] - a[12] * a[1] * a[6] + a[12] * a[2] * a[5];
+	inv[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11] - a[5] * a[3] * a[10] - a[9] * a[2] * a[7] + a[9] * a[3] * a[6];
+	inv[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11] + a[4] * a[3] * a[10] + a[8] * a[2] * a[7] - a[8] * a[3] * a[6];
+	inv[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11] - a[4] * a[3] * a[9] - a[8] * a[1] * a[7] + a[8] * a[3] * a[5];
+	inv[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] + a[4] * a[2] * a[9] + a[8] * a[1] * a[6] - a[8] * a[2] * a[5];
+
+	float det = a[0] * inv[0] + a[1] * inv[4] + a[2] * inv[8] + a[3] * inv[12];
+	if (det > -1e-12f && det < 1e-12f)
+		return mat4::identity();
+
+	det = 1.0f / det;
+	for (int i = 0; i < 16; i++)
+		inv[i] *= det;
+	return mat4::from_values(inv);
+}
+
 // IEEE half to float. The GI buffer is R16G16B16A16_FLOAT and the readback has to interpret it.
 static float HalfToFloat(uint16_t h)
 {
@@ -1651,18 +1704,19 @@ void D3D11RenderDevice::SetGlobalIlluminationEnabled(bool enabled)
 	if (enabled && !SceneBuffers.DepthShaderView)
 		PackGI = false;
 	GIDebugPending = enabled;
+	GIPrevValid = false;
 	LogMessage(std::string("GI: scene buffers ") + (enabled ? "single sampled for depth" : "back to multisampled") +
 		", depth " + (SceneBuffers.DepthShaderView ? "readable" : "unreadable"));
 }
 
 void D3D11RenderDevice::RunGIPass()
 {
-	if (!SceneBuffers.GIBuffer || !SceneBuffers.DepthShaderView)
+	if (!SceneBuffers.GIBuffer[0] || !SceneBuffers.DepthShaderView)
 	{
 		if (!GILogged)
 		{
 			GILogged = true;
-			LogMessage(std::string("GI: skipped, buffers ") + (SceneBuffers.GIBuffer ? "ready" : "missing") +
+			LogMessage(std::string("GI: skipped, buffers ") + (SceneBuffers.GIBuffer[0] ? "ready" : "missing") +
 				", depth " + (SceneBuffers.DepthShaderView ? "ready" : "unreadable"));
 		}
 		return;
@@ -1698,6 +1752,12 @@ void D3D11RenderDevice::RunGIPass()
 	pushconstants.GIParams = vec4(GIStrength, 256.0f, 6.0f, (float)GIFrameCounter);
 	pushconstants.Screen = vec4((float)SceneBuffers.GIBufferSizeX, (float)SceneBuffers.GIBufferSizeY,
 		(float)SceneBuffers.Width, (float)SceneBuffers.Height);
+	pushconstants.CameraToWorld = InvertMatrix(CurrentFrame->WorldToView);
+	pushconstants.WorldToViewPrev = GIPrevWorldToView;
+	pushconstants.ProjectionPrev = GIPrevProjection;
+	// Most of the previous frame's value is kept while the surface stays visible, which is what
+	// removes the sense of the light being attached to the view.
+	pushconstants.HistoryParams = vec4(GIPrevValid ? 1.0f : 0.0f, 0.85f, 0.0f, 0.0f);
 	GIFrameCounter++;
 
 	D3D11_VIEWPORT viewport = {};
@@ -1719,26 +1779,30 @@ void D3D11RenderDevice::RunGIPass()
 	Context->PSSetConstantBuffers(0, 1, cbs);
 	Context->UpdateSubresource(GIPass.GIConstantBuffer, 0, nullptr, &pushconstants, 0, 0);
 
-	// The march: scene colour and depth in, indirect light out.
+	const int currentIndex = SceneBuffers.GIBufferIndex;
+	const int historyIndex = 1 - currentIndex;
+
+	// The march: scene colour and depth in, indirect light out, last frame's result as history.
 	{
-		ID3D11RenderTargetView* rtvs[1] = { SceneBuffers.GIBufferView.get() };
-		ID3D11ShaderResourceView* srvs[2] = { SceneBuffers.PPImageShaderView[0].get(), SceneBuffers.DepthShaderView.get() };
+		ID3D11RenderTargetView* rtvs[1] = { SceneBuffers.GIBufferView[currentIndex].get() };
+		ID3D11ShaderResourceView* srvs[3] = { SceneBuffers.PPImageShaderView[0].get(), SceneBuffers.DepthShaderView.get(),
+			SceneBuffers.GIBufferShaderView[historyIndex].get() };
 		Context->OMSetRenderTargets(1, rtvs, nullptr);
 		Context->RSSetViewports(1, &viewport);
 		Context->PSSetShader(marchShader, nullptr, 0);
-		Context->PSSetShaderResources(0, 2, srvs);
+		Context->PSSetShaderResources(0, 3, srvs);
 		Context->Draw(6, 0);
-		ID3D11ShaderResourceView* nullsrvs[2] = { nullptr, nullptr };
-		Context->PSSetShaderResources(0, 2, nullsrvs);
+		ID3D11ShaderResourceView* nullsrvs[3] = { nullptr, nullptr, nullptr };
+		Context->PSSetShaderResources(0, 3, nullsrvs);
 	}
 
 	// One shot readback of the half resolution result: "the image did not change" has to be
 	// distinguishable from "the term is zero" without guessing.
-	if (GIDebugPending && SceneBuffers.GIBuffer)
+	if (GIDebugPending && SceneBuffers.GIBuffer[currentIndex])
 	{
 		GIDebugPending = false;
 		D3D11_TEXTURE2D_DESC desc = {};
-		SceneBuffers.GIBuffer->GetDesc(&desc);
+		SceneBuffers.GIBuffer[currentIndex]->GetDesc(&desc);
 		if (!GIDebugStaging)
 		{
 			D3D11_TEXTURE2D_DESC staging = desc;
@@ -1752,7 +1816,7 @@ void D3D11RenderDevice::RunGIPass()
 		}
 		if (GIDebugStaging)
 		{
-			Context->CopyResource(GIDebugStaging, SceneBuffers.GIBuffer);
+			Context->CopyResource(GIDebugStaging, SceneBuffers.GIBuffer[currentIndex]);
 			D3D11_MAPPED_SUBRESOURCE mapped = {};
 			if (SUCCEEDED(Context->Map(GIDebugStaging, 0, D3D11_MAP_READ, 0, &mapped)))
 			{
@@ -1797,7 +1861,7 @@ void D3D11RenderDevice::RunGIPass()
 	// Composite: add the indirect term over the scene, the same way bloom adds its glow.
 	{
 		ID3D11RenderTargetView* rtvs[1] = { SceneBuffers.PPImageView[0].get() };
-		ID3D11ShaderResourceView* srvs[2] = { SceneBuffers.GIBufferShaderView.get(), SceneBuffers.DepthShaderView.get() };
+		ID3D11ShaderResourceView* srvs[2] = { SceneBuffers.GIBufferShaderView[currentIndex].get(), SceneBuffers.DepthShaderView.get() };
 		viewport.Width = (float)SceneBuffers.Width;
 		viewport.Height = (float)SceneBuffers.Height;
 		Context->OMSetRenderTargets(1, rtvs, nullptr);
@@ -1810,6 +1874,13 @@ void D3D11RenderDevice::RunGIPass()
 		Context->PSSetShaderResources(0, 2, nullsrvs);
 		Context->OMSetBlendState(PresentPass.BlendState, nullptr, 0xffffffff);
 	}
+
+	// What was just written becomes next frame's history, and this frame's camera becomes the one
+	// history is reprojected through.
+	SceneBuffers.GIBufferIndex = historyIndex;
+	GIPrevWorldToView = CurrentFrame->WorldToView;
+	GIPrevProjection = CurrentFrame->Projection;
+	GIPrevValid = true;
 }
 
 void D3D11RenderDevice::CreateBloomPass()
