@@ -1714,3 +1714,18 @@ The texture log now carries the average colour of each texture's top mip, decode
 lookups for P8, the BC1/2/3 block endpoints for compressed. A surface that looks like a pale wash is
 either a pale texture or something pale drawn over it, and these numbers separate the two without
 guessing from the image. Budget raised to 120 textures per map so a whole level's set fits.
+
+## The lightmap was being doubled (1.1.69)
+
+`oneXBlending` multiplied every lightmapped surface by 2.0 unless the launcher's `OneX` light mode
+was selected, which it is not by default. That factor exists for lightmaps stored at half scale. Ours
+are not: `hsbtorgb` divides by 255, so a light at brightness 255 already bakes to 1.0.
+
+The consequence was a systematic 2x over-bright. Multiplication cannot brighten a texture on its own,
+so it showed up as clipping: every pale texel of a texture was pushed past 1.0 and drawn pure white
+while the dark texels stayed dark. On the NyLeve floor that reads as white pebbles tiling across the
+ground, and in the corridor as pale blobs and streaks on the walls. Level 1 hides it because its
+ship textures are darker, so nothing reaches the clip.
+
+The shader now draws the lightmap at the scale it was baked at, which is the brightness vanilla
+Unreal Gold has. Exposure belongs to the present pass, not to a fabricated multiplier.
