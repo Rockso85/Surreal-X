@@ -1183,3 +1183,16 @@ restoration fixes (1.1.36, 1.1.37).
 The next step is not another guess: each change goes back in one at a time, built as its own version, with
 the user confirming the picture before the next one lands. The actor-shadow work is the largest and goes
 last, behind a console toggle that defaults to off.
+
+## Lights were transformed by the object's matrix (1.1.39)
+
+`DrawComplexSurface` and `SetActorPackLighting` convert light positions from world to view space. Both
+used `SceneConstants.ObjectToView`, which is `WorldToView * ObjectToWorld` - the matrix for transforming
+*vertices* of the current node, not world points. Level geometry never showed it because its node is the
+identity; movers and every mesh had the object's own translation and rotation applied to each light, so
+they were lit from a phantom light that swung round as the object turned. That is a light-and-shading
+misalignment, not an animating light source, and it explains why disabling shadows changed nothing.
+
+World-space points now use `CurrentFrame->WorldToView` alone, falling back to the old matrix only when no
+scene node is set. Tessellation subdivision still uses `ObjectToView`, which is correct there because it
+works in object space.

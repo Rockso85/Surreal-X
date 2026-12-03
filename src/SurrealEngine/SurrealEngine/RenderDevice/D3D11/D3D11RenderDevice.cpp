@@ -2272,7 +2272,13 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 		info.packlights.Shadow[i] = vec4(-1.0f);
 	for (int i = 0; i < lightCount; i++)
 	{
-		vec4 viewPos = SceneConstants.ObjectToView * vec4(Surface.LightLocations[i], 1.0f);
+		// Light positions are world space. SceneConstants.ObjectToView is WorldToView times the
+		// node's ObjectToWorld, so using it here applied the node's transform to the *light* too:
+		// the level was correct only because its node is the identity, and every mover and mesh
+		// was lit from a phantom light that swung around as the object turned.
+		// WorldToView alone: the node's transform belongs to the geometry, not to the light.
+		const mat4& worldToView = CurrentFrame ? CurrentFrame->WorldToView : SceneConstants.ObjectToView;
+		vec4 viewPos = worldToView * vec4(Surface.LightLocations[i], 1.0f);
 		info.packlights.Position[i] = vec4(viewPos.x, viewPos.y, viewPos.z, Surface.LightInvRadiusSquared[i]);
 		info.packlights.Color[i] = vec4(Surface.LightColors[i], 1.0f);
 		// The shadow lookup runs in world space, where the cubes were baked: the fragment shader
@@ -2705,7 +2711,9 @@ void D3D11RenderDevice::SetPackLighting(const vec3& ambient, float scaleGlow, co
 	ActorPackLights.Ambient = vec4(ambient, scaleGlow);
 	for (int i = 0; i < count; i++)
 	{
-		vec4 viewPos = SceneConstants.ObjectToView * vec4(locations[i], 1.0f);
+		// Same space bug as the level surface path: these are world space light positions.
+		const mat4& worldToView = CurrentFrame ? CurrentFrame->WorldToView : SceneConstants.ObjectToView;
+		vec4 viewPos = worldToView * vec4(locations[i], 1.0f);
 		ActorPackLights.Position[i] = vec4(viewPos.x, viewPos.y, viewPos.z, invRadiusSquared[i]);
 		ActorPackLights.Color[i] = vec4(colors[i], 1.0f);
 	}
