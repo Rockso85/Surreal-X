@@ -251,6 +251,8 @@ void Engine::Run()
 		device->PackShadows = consoleShadows;
 		device->PackGI = consoleGlobalIllumination > 0;
 		device->GIStrength = consoleGlobalIllumination == 1 ? 0.5f : 1.0f;
+		// Needs a readable depth buffer, which means single sampled scene buffers.
+		device->SetGlobalIlluminationEnabled(consoleGlobalIllumination > 0);
 	// Turning live lighting on needs the light depth cubes; turning it off leaves them alone so
 	// the next switch back is instant.
 	ShadowLevel = nullptr;
@@ -3517,6 +3519,8 @@ void Engine::ApplyGlobalIllumination(int level)
 	{
 		window->GetRenderDevice()->PackGI = level > 0;
 		window->GetRenderDevice()->GIStrength = level == 1 ? 0.5f : 1.0f;
+		// The depth buffer is only readable single sampled, so the two switch together.
+		window->GetRenderDevice()->SetGlobalIlluminationEnabled(level > 0);
 	}
 	packages->SetIniValue("user", "SurrealConsole", "GlobalIllumination", std::to_string(level));
 	LogMessage("Console menu: global illumination " + GILabel(level));

@@ -747,7 +747,9 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 
 	texDesc = {};
 	texDesc.Usage = D3D11_USAGE_DEFAULT;
-	texDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+	texDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+	if (SceneBuffers.Multisample <= 1)
+		texDesc.BindFlags |= D3D11_BIND_SHADER_RESOURCE;
 	texDesc.Width = SceneBuffers.Width;
 	texDesc.Height = SceneBuffers.Height;
 	texDesc.MipLevels = 1;
@@ -796,22 +798,16 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 	ThrowIfFailed(result, "CreateDepthStencilView(DepthBuffer) failed");
 	SetDebugName(SceneBuffers.DepthBufferView, "SceneBuffers.DepthBufferView");
 
-	// The depth buffer is readable for the global illumination pass' screen-space rays. The scene
-	// renders multisampled, and a multisampled depth texture is read as a Texture2DMS view rather
-	// than resolved - there is no depth resolve in D3D11.
+	// The depth buffer is readable for the global illumination pass' screen-space rays, but only
+	// when the scene buffer is single sampled: D32_FLOAT_S8X24_UINT cannot carry a shader resource
+	// view while multisampled, and the stencil is in use so the format cannot be dropped.
 	SceneBuffers.DepthShaderView.reset();
+	if (SceneBuffers.Multisample <= 1)
 	{
 		D3D11_SHADER_RESOURCE_VIEW_DESC depthSrvDesc = {};
 		depthSrvDesc.Format = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
-		if (SceneBuffers.Multisample > 1)
-		{
-			depthSrvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
-		}
-		else
-		{
-			depthSrvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-			depthSrvDesc.Texture2D.MipLevels = 1;
-		}
+		depthSrvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+		depthSrvDesc.Texture2D.MipLevels = 1;
 		result = Device->CreateShaderResourceView(SceneBuffers.DepthBuffer, &depthSrvDesc, SceneBuffers.DepthShaderView.TypedInitPtr());
 		if (SUCCEEDED(result))
 			SetDebugName(SceneBuffers.DepthShaderView, "SceneBuffers.DepthShaderView");
@@ -1570,6 +1566,28 @@ void D3D11RenderDevice::CreateGIPass()
 	HRESULT result = Device->CreateBuffer(&bufDesc, nullptr, GIPass.GIConstantBuffer.TypedInitPtr());
 	ThrowIfFailed(result, "CreateBuffer(GIPass.GIConstantBuffer) failed");
 	SetDebugName(GIPass.GIConstantBuffer, "GIPass.GIConstantBuffer");
+}
+
+void D3D11RenderDevice::SetGlobalIlluminationEnabled(bool enabled)
+{
+	// Screen-space rays need a readable depth buffer, and a readable depth buffer is single
+	// sampled, so turning this on turns 4x MSAA off. That trade is the only one D3D11 offers here:
+	// there is no depth resolve, and the stencil rules out the depth-only formats. Switching back
+	// off restores the previous antialiasing.
+	if (enabled)
+	{
+		if (AntialiasMode != 0)
+			SavedAntialiasMode = AntialiasMode;
+		AntialiasMode = 0;
+	}
+	else
+	{
+		AntialiasMode = SavedAntialiasMode;
+	}
+	if (SceneBuffers.Width > 0 && SceneBuffers.Height > 0)
+		ResizeSceneBuffers(SceneBuffers.Width, SceneBuffers.Height, GetSettingsMultisample());
+	LogMessage(std::string("GI: scene buffers ") + (enabled ? "single sampled for depth" : "back to multisampled") +
+		", depth " + (SceneBuffers.DepthShaderView ? "readable" : "unreadable"));
 }
 
 void D3D11RenderDevice::RunGIPass()

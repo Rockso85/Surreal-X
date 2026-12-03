@@ -341,6 +341,7 @@ private:
 	void CreatePresentPass();
 	void CreateBloomPass();
 	void CreateGIPass();
+	void SetGlobalIlluminationEnabled(bool enabled);
 	void RunGIPass();
 	void CreateScenePass();
 	void ReleaseScenePass();
@@ -426,6 +427,7 @@ private:
 	SceneNode* CurrentFrame = nullptr;
 	float Aspect = 0.0f;
 	int GIFrameCounter = 0;
+	uint8_t SavedAntialiasMode = 2;
 	float RProjZ = 0.0f;
 	float RFX2 = 0.0f;
 	float RFY2 = 0.0f;

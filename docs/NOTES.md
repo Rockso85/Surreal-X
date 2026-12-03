@@ -1274,3 +1274,20 @@ Both variants (`GI.frag` and `GI.frag GI_MSAA`) are compiled in `CreateGIPass` a
 
 The pass also logs one line the first time it either runs or skips, so silence now means the pass was
 never called, not that it quietly declined.
+
+## Depth reading costs antialiasing (1.1.44)
+
+1.1.43 did not crash from the shader or the pass: `CreateTexture2D(DepthBuffer) failed` and the engine
+refused to start. `D32_FLOAT_S8X24_UINT` cannot be created with `D3D11_BIND_SHADER_RESOURCE` while
+the buffer is multisampled, and that combination was requested at 4x. The stencil is genuinely used
+(volumetric masking, INCR/DECR), so the format cannot be swapped for a depth-only one either.
+
+The depth buffer therefore only carries a shader resource view when it is single sampled, and
+`SetGlobalIlluminationEnabled` drops `AntialiasMode` to 0 (and rebuilds the scene buffers) while
+global illumination is on, restoring the saved mode when it is switched off. Depth readings and 4x
+MSAA are mutually exclusive on this path; the setting now carries that trade rather than hiding it.
+
+Two lessons, both expensive: a resource creation failure inside scene buffer setup aborts startup
+entirely, so any new bind flag has to be added only on the configuration that is known to support
+it; and `SceneBuffers.Multisample` is assigned before the textures are created, which is what makes
+the single-sample check safe.

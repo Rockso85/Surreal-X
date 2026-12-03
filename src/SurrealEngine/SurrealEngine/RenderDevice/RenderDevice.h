@@ -192,6 +192,7 @@ public:
 	bool PackPerPixel = true;		// shade bump maps from the level's lights
 	bool PackDynamicLighting = false;	// light level geometry live instead of from the lightmap
 	bool PackShadows = true;		// sample the per-light shadow cubes in live lighting
+	virtual void SetGlobalIlluminationEnabled(bool enabled) {}	// may rebuild scene buffers
 	bool PackGI = false;			// screen-space global illumination over the baked scene
 	float GIStrength = 0.5f;
 	bool GILogged = false;
