@@ -1168,3 +1168,18 @@ vec3 buffer: a black screen with draw counters still climbing, and no crash to p
 `RenderShadowFaces` now restores the OM targets, viewport, input-assembler state, vertex shader and vertex
 constant buffer before returning. Any future pass that runs mid-frame has to put back exactly what
 `Clear` binds once, or the frame renders into a shader it did not choose.
+
+## 1.1.38: rollback to the 1.1.32 renderer
+
+1.1.33 through 1.1.37 all came up black on the console. Three attempts at the cause (render targets,
+viewport, input assembler and vertex shader state) each fixed a real defect the per-frame shadow pass left
+behind, and none of them brought the picture back, so the guesses stop here.
+
+1.1.38 is the 1.1.32 source, rebuilt under a higher version number because `WinAppDeployCmd` refuses
+downgrades (`0x80073d06`) and uninstalling would take the app's local data with it. Withdrawn for now:
+world-space shadow lookup (1.1.33), the shadow floor (1.1.34), actor shadows (1.1.35) and the two state
+restoration fixes (1.1.36, 1.1.37).
+
+The next step is not another guess: each change goes back in one at a time, built as its own version, with
+the user confirming the picture before the next one lands. The actor-shadow work is the largest and goes
+last, behind a console toggle that defaults to off.

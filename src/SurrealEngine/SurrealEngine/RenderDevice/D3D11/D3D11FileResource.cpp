@@ -67,7 +67,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float3 viewPos : PixelViewPos;
 				float3 viewNormal : PixelViewNormal;
 				float3 objPos : PixelObjPos;
-				float3 worldPos : PixelWorldPos;	// objPos is object space; shadows need world
 				uint hitIndex : PixelHitIndex;
 				float nearClipDistance : SV_ClipDistance0;
 			};
@@ -76,7 +75,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			{
 				float4x4 ObjectToProjection;
 				float4x4 ObjectToView;
-				float4x4 ObjectToWorld;
 				float4 NearClip;
 				uint HitIndex;
 				uint Padding1, Padding2, Padding3;
@@ -89,9 +87,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				output.viewPos = mul(ObjectToView, float4(input.Position, 1.0)).xyz;
 				output.viewNormal = mul((float3x3)ObjectToView, input.Normal);
 				output.objPos = input.Position;
-				// Shadow cubes are baked in world space, so the lookup cannot use the object space
-				// position: level geometry only worked because its node happens to be the identity.
-				output.worldPos = mul(ObjectToWorld, float4(input.Position, 1.0)).xyz;
 				output.nearClipDistance = dot(NearClip, mul(ObjectToView, float4(input.Position, 1.0)));
 				output.flags = input.Flags;
 				output.texCoord = input.TexCoord;
@@ -119,7 +114,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float3 viewPos : PixelViewPos;
 					float3 viewNormal : PixelViewNormal;
 					float3 objPos : PixelObjPos;
-					float3 worldPos : PixelWorldPos;	// objPos is object space; shadows need world
 					uint hitIndex : PixelHitIndex;
 					float nearClipDistance : SV_ClipDistance0;
 				};
@@ -194,7 +188,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float3 viewPos : PixelViewPos;
 					float3 viewNormal : PixelViewNormal;
 					float3 objPos : PixelObjPos;
-					float3 worldPos : PixelWorldPos;	// objPos is object space; shadows need world
 					uint hitIndex : PixelHitIndex;
 					float nearClipDistance : SV_ClipDistance0;
 				};
@@ -203,7 +196,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				{
 					float4x4 ObjectToProjection;
 					float4x4 ObjectToView;
-					float4x4 ObjectToWorld;
 					float4 NearClip;
 					uint HitIndex;
 					uint Padding1, Padding2, Padding3;
@@ -277,7 +269,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float3 displaced = objPos + normal * offset;
 					float4 viewPosition = mul(ObjectToView, float4(displaced, 1.0));
 					output.objPos = displaced;
-					output.worldPos = mul(ObjectToWorld, float4(displaced, 1.0)).xyz;
 					output.viewPos = viewPosition.xyz;
 					output.nearClipDistance = dot(NearClip, viewPosition);
 					output.pos = mul(ObjectToProjection, float4(displaced, 1.0));
@@ -300,7 +291,6 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float3 viewPos : PixelViewPos;
 				float3 viewNormal : PixelViewNormal;
 				float3 objPos : PixelObjPos;
-				float3 worldPos : PixelWorldPos;	// objPos is object space; shadows need world
 				uint hitIndex : PixelHitIndex;
 			};
 
@@ -562,7 +552,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 						{
 							// input.objPos is the vertex position before the view transform, which is
 							// world space for level geometry - the same space the cube was baked in.
-							float3 toShadow = PackShadowWorld[i].xyz - input.worldPos;
+							float3 toShadow = PackShadowWorld[i].xyz - input.objPos;
 							float3 ad = abs(toShadow);
 							float3 faceDirection;
 							float3 faceRight;
@@ -621,13 +611,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 								float2 offset = ShadowOffsets[tap] * (1.0 / SHADOW_FACE_SIZE);
 								total += PackShadowMap.SampleCmpLevelZero(PackShadowSampler, float3(uv + offset, slice), reference - bias);
 							}
-							// Never let a shadow take a surface to black. Unreal's bake casts no
-							// shadows from level geometry at all, so a lamp embedded in a ceiling
-							// lights the whole room through it; ours occludes the room below and
-							// whole floors went pitch black (measured: floor median 9 of 255, 41%
-							// of floor pixels at black, against 35 and 8% baked). A floor of 0.35
-							// keeps the shadow readable and keeps the room lit.
-							shadow = 0.35 + 0.65 * (total * 0.25);
+							shadow = total * 0.25;
 						}
 						lit += PackLightColor[i].rgb * (attenuation * saturate(dot(viewNormal, lightDir)) * shadow);
 					}

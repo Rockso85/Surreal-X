@@ -3226,7 +3226,6 @@ void D3D11RenderDevice::EndFlash()
 
 		SceneConstants.ObjectToProjection = mat4::identity();
 		SceneConstants.ObjectToView = mat4::identity();
-		SceneConstants.ObjectToWorld = mat4::identity();
 		SceneConstants.NearClip = vec4(0.0f, 0.0f, 0.0f, 0.0f);
 		Context->UpdateSubresource(ScenePass.ConstantBuffer, 0, nullptr, &SceneConstants, 0, 0);
 
@@ -3287,7 +3286,6 @@ void D3D11RenderDevice::SetSceneNode(SceneNode* Frame)
 	SceneConstants.ObjectToProjection = SceneConstants.ObjectToProjection * Frame->WorldToView * Frame->ObjectToWorld;
 
 	SceneConstants.ObjectToView = Frame->WorldToView * Frame->ObjectToWorld;
-	SceneConstants.ObjectToWorld = Frame->ObjectToWorld;
 	SceneConstants.NearClip = Frame->NearClip;
 
 	Context->UpdateSubresource(ScenePass.ConstantBuffer, 0, nullptr, &SceneConstants, 0, 0);
@@ -3351,8 +3349,7 @@ void D3D11RenderDevice::DrawBatches(bool nextBuffer)
 	static int statsFrame = 0;
 	if ((++statsFrame % 240) == 0)
 	{
-		LogMessage("D3D11Drv: shadow slices on " + std::to_string(ShadowSlicesAssigned) + " surfaces, " +
-			std::to_string(ActorShadowTriangles.size() / 3) + " actor triangles for the next light");
+		LogMessage("D3D11Drv: shadow slices on " + std::to_string(ShadowSlicesAssigned) + " surfaces");
 		ShadowSlicesAssigned = 0;
 		LogMessage("D3D11Drv: draws " + std::to_string(Stats.ComplexSurfaces) + " surfaces, " +
 			std::to_string(Stats.GouraudPolygons) + " gouraud, " + std::to_string(Stats.StencilPolygons) + " stencil, " +
@@ -3577,44 +3574,6 @@ void D3D11RenderDevice::AddShadowCaster(const vec3* points, int count)
 	}
 }
 
-void D3D11RenderDevice::AddActorShadowTriangle(const vec3& a, const vec3& b, const vec3& c)
-{
-	if (!PackDynamicLighting || !PackShadows)
-		return;
-	// Bounded: a level full of meshes should cost a fixed amount per frame, not grow unbounded.
-	if (FrameActorShadowTriangles.size() >= 60000)
-		return;
-	FrameActorShadowTriangles.push_back(a);
-	FrameActorShadowTriangles.push_back(b);
-	FrameActorShadowTriangles.push_back(c);
-}
-
-void D3D11RenderDevice::BeginShadowFrame()
-{
-	ActorShadowTriangles.swap(FrameActorShadowTriangles);
-	FrameActorShadowTriangles.clear();
-}
-
-void D3D11RenderDevice::AppendActorShadowCasters(const vec3& location, float radius)
-{
-	// Only triangles the light can reach: a triangle outside its radius would still be projected
-	// into a face and could occlude the room from the wrong side of the cube.
-	float radiusSqr = radius * radius;
-	for (size_t i = 0; i + 2 < ActorShadowTriangles.size(); i += 3)
-	{
-		const vec3& a = ActorShadowTriangles[i];
-		const vec3& b = ActorShadowTriangles[i + 1];
-		const vec3& c = ActorShadowTriangles[i + 2];
-		vec3 centroid = (a + b + c) * (1.0f / 3.0f);
-		vec3 offset = centroid - location;
-		if (dot(offset, offset) > radiusSqr)
-			continue;
-		ShadowCasterPoints.push_back(a);
-		ShadowCasterPoints.push_back(b);
-		ShadowCasterPoints.push_back(c);
-	}
-}
-
 void D3D11RenderDevice::EndShadowLight()
 {
 	int index = ShadowLightBeingBaked;
@@ -3678,17 +3637,6 @@ void D3D11RenderDevice::RenderShadowFaces(int index, const vec3& location, float
 	std::memcpy(mapped.pData, ShadowCasterPoints.data(), vertexCount * sizeof(vec3));
 	Context->Unmap(ShadowVertexBuffer, 0);
 
-	// The depth pass renders into the atlas, so it has to hand the scene's render targets and
-	// viewport back afterwards. It used to run once at load; now a light is refreshed every frame,
-	// and without this every draw after the pass went to no render target at all: the app kept
-	// rendering (the draw counters never stopped) and the screen stayed black.
-	ID3D11RenderTargetView* savedTargets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
-	ID3D11DepthStencilView* savedDepth = nullptr;
-	Context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedTargets, &savedDepth);
-	D3D11_VIEWPORT savedViewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE] = {};
-	UINT savedViewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-	Context->RSGetViewports(&savedViewportCount, savedViewports);
-
 	D3D11_VIEWPORT viewport = { 0.0f, 0.0f, (float)ShadowFaceSize, (float)ShadowFaceSize, 0.0f, 1.0f };
 	Context->RSSetViewports(1, &viewport);
 	Context->IASetInputLayout(ShadowInputLayout);
@@ -3720,35 +3668,6 @@ void D3D11RenderDevice::RenderShadowFaces(int index, const vec3& location, float
 
 		Context->Draw((UINT)vertexCount, 0);
 	}
-
-	Context->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedTargets, savedDepth);
-	if (savedViewportCount > 0)
-		Context->RSSetViewports(savedViewportCount, savedViewports);
-
-	// Worse than the targets: the scene binds its vertex shader, vertex buffer, index buffer,
-	// input layout and vertex constant buffer once for the whole frame, and DrawEntry never
-	// re-binds them. Leaving the depth pass's vec3 buffer and depth-only vertex shader in place
-	// meant every later draw in the frame transformed geometry with the shadow shader: black
-	// screen, while the draw counters kept climbing.
-	{
-		UINT stride = sizeof(D3D11SceneVertex);
-		UINT offset = 0;
-		ID3D11Buffer* vertexBuffers[1] = { ScenePass.VertexBuffer.get() };
-		ID3D11Buffer* sceneConstants[1] = { ScenePass.ConstantBuffer.get() };
-		Context->IASetVertexBuffers(0, 1, vertexBuffers, &stride, &offset);
-		Context->IASetIndexBuffer(ScenePass.IndexBuffer, DXGI_FORMAT_R32_UINT, 0);
-		Context->IASetInputLayout(ScenePass.InputLayout);
-		Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-		Context->VSSetShader(ScenePass.VertexShader, nullptr, 0);
-		Context->VSSetConstantBuffers(0, 1, sceneConstants);
-	}
-	for (int i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++)
-	{
-		if (savedTargets[i])
-			savedTargets[i]->Release();
-	}
-	if (savedDepth)
-		savedDepth->Release();
 
 	// Diagnostic: report what actually landed in the atlas. A face of all 1.0 means the depth pass
 	// drew nothing, which is a very different problem from a lookup that reads the wrong tile.

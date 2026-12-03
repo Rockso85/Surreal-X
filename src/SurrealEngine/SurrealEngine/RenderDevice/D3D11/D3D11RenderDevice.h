@@ -36,7 +36,6 @@ struct D3D11ScenePushConstants
 {
 	mat4 ObjectToProjection;
 	mat4 ObjectToView;
-	mat4 ObjectToWorld;
 	vec4 NearClip;
 	int HitIndex;
 	int Padding1, Padding2, Padding3;
@@ -458,11 +457,6 @@ private:
 	int ShadowLightBeingBaked = -1;
 	std::vector<vec3> ShadowCasterPoints;
 
-	// Meshes drawn since the last frame: refreshed into one light per frame so items and
-	// characters cast live shadows (see UpdateLevelShadows).
-	std::vector<vec3> FrameActorShadowTriangles;
-	std::vector<vec3> ActorShadowTriangles;
-
 	ComPtr<ID3D11Texture2D> ShadowAtlas;
 	ComPtr<ID3D11ShaderResourceView> ShadowAtlasView;
 	ComPtr<ID3D11DepthStencilView> ShadowFaceViews[MaxShadowLights * 6];
@@ -482,9 +476,6 @@ private:
 public:
 	int BeginShadowLight(const vec3& location, float radius, int index = -1) override;
 	void AddShadowCaster(const vec3* points, int count) override;
-	void AddActorShadowTriangle(const vec3& a, const vec3& b, const vec3& c) override;
-	void BeginShadowFrame() override;
-	void AppendActorShadowCasters(const vec3& location, float radius) override;
 	void EndShadowLight() override;
 	void ClearShadowLights() override;
 	int ShadowLightTotal() const override { return ShadowLightCount; }

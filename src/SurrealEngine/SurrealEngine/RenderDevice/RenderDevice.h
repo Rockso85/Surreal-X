@@ -197,15 +197,6 @@ public:
 	// it; the device renders that light's depth cube once, and again when the light moves.
 	// index < 0 adds a new light, index >= 0 re-bakes an existing one in place.
 	virtual int BeginShadowLight(const vec3& location, float radius, int index = -1) { return -1; }
-	// A triangle of a mesh (item, character, anything that is not the level) in world space, for
-	// the next refresh of a light's shadow cube. Meshes cast live shadows; the level keeps its
-	// baked ones.
-	virtual void AddActorShadowTriangle(const vec3& a, const vec3& b, const vec3& c) { }
-	// Hands the triangles collected during the last frame to the shadow refresh and starts a new
-	// collection.
-	virtual void BeginShadowFrame() { }
-	// Adds the collected triangles that the light can reach to the cube being baked.
-	virtual void AppendActorShadowCasters(const vec3& location, float radius) { }
 	virtual void AddShadowCaster(const vec3* points, int count) { }
 	virtual void EndShadowLight() { }
 	virtual void ClearShadowLights() { }
