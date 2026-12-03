@@ -1766,3 +1766,16 @@ The level loads with no null surface materials, yet the drawn surface is the pla
 possibilities are now told apart in the log: a surface with no material at all, a surface whose
 material is the engine's DefaultTexture object, and a surface whose material is the level's default.
 Whatever kind it reports decides whether the fault is in loading or in the map data.
+
+## Normal and height maps off, placeholder surfaces skipped (1.1.74)
+
+Two changes, both aimed at the pale floor, and both switchable in one place each.
+
+`GetPackTexture` returns the dummy texture immediately (`PackMapsEnabled`), so the shader gets no
+bump map and no height map: relief, parallax, pack normal shading and pack height sampling cannot
+run. `ApplyTextureOverrides` returns before touching the disk (`PackOverridesEnabled`), so no pack
+file is read either. If the pale floor survives both, the pack is not involved.
+
+Surfaces the level gives no material to are no longer painted with the engine's placeholder texture;
+they are left out, which is what the level's own geometry expects. The draw-time probe named them:
+`kind null-material`, ordinary flags, valid lightmaps.

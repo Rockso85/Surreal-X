@@ -182,6 +182,11 @@ static bool LoadPackMipmaps(const std::string& path, Array<UnrealMipmap>& mipmap
 
 void UTexture::ApplyTextureOverrides(const std::string& gameRootFolder)
 {
+	// Texture pack loading is switched off with the normal and height maps it feeds.
+	constexpr bool PackOverridesEnabled = false;
+	if (!PackOverridesEnabled)
+		return;
+
 	if (OverridesResolved)
 		return;
 	OverridesResolved = true;
