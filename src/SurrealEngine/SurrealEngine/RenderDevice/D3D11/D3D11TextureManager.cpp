@@ -3,6 +3,7 @@
 #include "D3D11TextureManager.h"
 #include "D3D11RenderDevice.h"
 #include "D3D11CachedTexture.h"
+#include "Utils/Logger.h"
 #include <d3d11.h>
 
 D3D11TextureManager::D3D11TextureManager(D3D11RenderDevice* renderer) : renderer(renderer)
@@ -53,6 +54,23 @@ D3D11CachedTexture* D3D11TextureManager::GetTexture(TextureInfo* info, bool mask
 		tex2.reset(new D3D11CachedTexture());
 		tex = tex2.get();
 
+		// Which textures a level actually draws, and in what form. Every path here checks out on
+		// inspection, so "some textures look wrong" can only be answered by naming the texture.
+		if (TextureLogs < 60 && info->Texture)
+		{
+			TextureLogs++;
+			std::string name = info->Texture->Name.ToString();
+			std::string line = "texture: " + name + " format " + std::to_string((int)info->Format) +
+				" mips " + std::to_string(info->NumMips) +
+				" palette " + (info->Palette ? "yes" : "no") +
+				" masked " + (masked ? "yes" : "no") +
+				" size " + std::to_string(info->USize) + "x" + std::to_string(info->VSize) +
+				" scale " + std::to_string(info->UScale);
+			if (!info->Texture->OverrideNote.empty())
+				line += " | " + info->Texture->OverrideNote;
+			LogMessage(line);
+		}
+
 		renderer->Uploads->UploadTexture(tex, *info, masked);
 	}
 	else
@@ -90,6 +108,8 @@ void D3D11TextureManager::ClearCache()
 	}
 	for (auto& texture : LastTextureResult)
 		texture = {};
+	// A new map gets its own log budget: what each level uploads is the question.
+	TextureLogs = 0;
 }
 
 D3D11CachedTexture* D3D11TextureManager::CreateNullTexture()

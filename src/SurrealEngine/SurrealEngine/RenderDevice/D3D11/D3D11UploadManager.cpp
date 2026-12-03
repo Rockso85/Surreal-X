@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "D3D11UploadManager.h"
+#include "Utils/Logger.h"
 #include "D3D11RenderDevice.h"
 #include "D3D11CachedTexture.h"
 
@@ -27,6 +28,17 @@ void D3D11UploadManager::UploadTexture(D3D11CachedTexture* tex, const TextureInf
 
 	if ((uint32_t)Info.USize > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION || (uint32_t)Info.VSize > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION || !uploader)
 	{
+		// The surface will be drawn white and only its lightmap will show, which reads as a pale
+		// wash with no texture detail. Say so rather than leaving that to be guessed at.
+		static int whiteLogs = 0;
+		if (whiteLogs < 20)
+		{
+			whiteLogs++;
+			LogMessage("texture: drawn white, format " + std::to_string((int)Info.Format) +
+				" size " + std::to_string(Info.USize) + "x" + std::to_string(Info.VSize) +
+				" mips " + std::to_string(Info.NumMips) +
+				" uploader " + (uploader ? "present" : "missing"));
+		}
 		width = 1;
 		height = 1;
 		mipcount = 1;
