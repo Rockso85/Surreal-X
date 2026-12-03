@@ -956,3 +956,19 @@ All 192 slices are cleared to the far plane when the atlas is created, so an unr
 The bake now also logs how many polygons went into all the cubes together
 ("Shadows: baked depth cubes for N of M lights, P polygons"), which distinguishes a bake that finds no
 geometry from one whose maps are fine.
+
+## Surface light gathering (1.1.24)
+
+`LightSystem::CollectSurfaceLights` decided whether a light affects a polygon from the distance to the
+polygon's centre alone: `|light - centre| >= lightRadius` dropped it. Level polygons are routinely
+tens of metres across, so a floor with a lamp over one corner had an empty light list for the whole
+polygon and fell back to the zone's ambient - which produced dark rooms with a few isolated, single
+colour patches (the polygon whose centre happened to sit inside one light).
+
+The test now uses the distance to the polygon's nearest point, `|light - centre| - surfaceRadius`,
+where `surfaceRadius` is the half diagonal of the polygon's bounding box (already passed in). Lights
+that only touch a polygon's edge are now in its list, and per-pixel falloff takes care of the rest -
+the shader still rejects any fragment whose distance to the light exceeds the light's radius.
+
+Note that the selection attenuation (used only for sorting the eight strongest) is computed from the
+reduced distance, so a large polygon ranks its lights by how close each one gets to any part of it.

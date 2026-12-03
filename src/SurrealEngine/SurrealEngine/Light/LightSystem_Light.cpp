@@ -315,8 +315,15 @@ int LightSystem::CollectSurfaceLights(const vec3& center, float radius, SurfaceL
 		if (lightRadius <= 0.0f)
 			continue;
 
+		// A polygon is lit by any light whose sphere reaches any part of it, not only by lights
+		// that reach its centre. Level polygons are often tens of metres across, so testing the
+		// centre alone left whole floors and walls with an empty light list - they fell back to
+		// the zone's ambient and the room rendered almost black.
 		vec3 L = light->Location() - center;
-		float distsqr = dot(L, L) / (lightRadius * lightRadius);
+		float distance = length(L) - radius;
+		if (distance < 0.0f)
+			distance = 0.0f;
+		float distsqr = (distance * distance) / (lightRadius * lightRadius);
 		if (distsqr >= 1.0f)
 			continue;
 
