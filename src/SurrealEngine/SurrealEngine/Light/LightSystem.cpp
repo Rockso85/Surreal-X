@@ -270,11 +270,16 @@ void LightSystem::BuildIrradianceGrid()
 				for (size_t l = 0; l < lights.size(); l++)
 				{
 					const BakeLight& light = lights[l];
-					vec3 delta = light.Location - p;
+					vec3 delta = p - light.Location;
 					float distSqr = dot(delta, delta);
 					if (distSqr > light.Radius * light.Radius)
 						continue;
-					if (engine->Level->Collision.TraceAnyHit(light.Location, p, nullptr, false, true, true))
+					// Start the trace a little way out of the light. A level light usually sits flush
+					// with the surface it is lighting, and a ray starting inside that surface is
+					// blocked by it at once, which would report every light as hidden from everything.
+					float length = std::sqrt(distSqr);
+					vec3 from = light.Location + (length > 1.0f ? delta * (4.0f / length) : vec3(0.0f));
+					if (engine->Level->Collision.TraceAnyHit(from, p, nullptr, false, true, true))
 						continue;
 					sum += light.Color * VertexLight::LightDistanceFalloff(distSqr / (light.Radius * light.Radius));
 				}
@@ -282,10 +287,14 @@ void LightSystem::BuildIrradianceGrid()
 
 				// How enclosed this point is: six axis probes out to a little over a cell. A
 				// point in the middle of a room sees all six, a point in a corner sees few.
+				// Probes shorter than a cell. At 1.5 cells every probe in a corridor hit a wall or
+				// the floor and the whole level read as fully enclosed, which is a uniform dim, not
+				// occlusion.
+				float probeLength = std::min(cellSize.x, std::min(cellSize.y, cellSize.z)) * 0.45f;
 				int blocked = 0;
 				for (int a = 0; a < 6; a++)
 				{
-					vec3 probe = p + axes[a] * (cellSize.x * 1.5f);
+					vec3 probe = p + axes[a] * probeLength;
 					if (engine->Level->Collision.TraceAnyHit(p, probe, nullptr, false, true, true))
 						blocked++;
 				}
@@ -327,11 +336,38 @@ void LightSystem::BuildIrradianceGrid()
 	{
 		// A single bounce is dimmer than the light that produced it, and the buffer is 8 bit, so
 		// the term is scaled up here and scaled back down by the composite strength.
-		vec3 c = bounce[i] * 1.6f;
+		vec3 c = bounce[i] * 4.0f;
 		data[i * 4 + 0] = (uint8_t)std::clamp((int)(c.r * 255.0f), 0, 255);
 		data[i * 4 + 1] = (uint8_t)std::clamp((int)(c.g * 255.0f), 0, 255);
 		data[i * 4 + 2] = (uint8_t)std::clamp((int)(c.b * 255.0f), 0, 255);
 		data[i * 4 + 3] = (uint8_t)std::clamp((int)(open[i] * 255.0f), 0, 255);
+	}
+
+	// What the bake actually produced. "The light did nothing" and "there was no light" have to be
+	// distinguishable from outside, because the volume is invisible either way.
+	{
+		int litCells = 0;
+		float sumOpen = 0.0f;
+		vec3 maxLit(0.0f);
+		vec3 sumLit(0.0f);
+		for (int i = 0; i < total; i++)
+		{
+			sumOpen += open[i];
+			vec3 c = bounce[i];
+			if (c.x + c.y + c.z > 0.004f)
+			{
+				litCells++;
+				sumLit += c;
+			}
+			maxLit = vec3(std::max(maxLit.x, c.x), std::max(maxLit.y, c.y), std::max(maxLit.z, c.z));
+		}
+		char stats[256];
+		snprintf(stats, sizeof(stats), "irradiance grid: %d of %d cells lit, mean %.4f %.4f %.4f, peak %.4f %.4f %.4f, open %.2f",
+			litCells, total,
+			litCells > 0 ? sumLit.x / litCells : 0.0f, litCells > 0 ? sumLit.y / litCells : 0.0f,
+			litCells > 0 ? sumLit.z / litCells : 0.0f, maxLit.x, maxLit.y, maxLit.z,
+			total > 0 ? sumOpen / total : 0.0f);
+		LogMessage(stats);
 	}
 
 	Grid.Min = bmin;
