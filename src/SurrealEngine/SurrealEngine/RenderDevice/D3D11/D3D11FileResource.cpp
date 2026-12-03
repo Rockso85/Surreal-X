@@ -1272,10 +1272,56 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			float3 colorCorrect(float3 c) { return c; }
 			#endif
 
+			// Sharpening on the finished image. The scene is filtered by MSAA but still upscaled to
+			// the panel, and a small contrast adaptive pass over the edges is the cheapest way to make
+			// that look resolved instead of soft. It runs on the present pass, so it cannot interact
+			// with anything drawn in the scene: the HUD gets exactly the same treatment as the world.
+			float3 sharpenImage(float2 uv)
+			{
+				float w = 0.0, h = 0.0;
+				tex.GetDimensions(w, h);
+				float2 texel = 1.0 / max(float2(w, h), float2(1.0, 1.0));
+				float3 centre = tex.Sample(samplerTex, uv).rgb;
+				float3 blur = (tex.Sample(samplerTex, uv + float2(0.0, -texel.y)).rgb +
+					tex.Sample(samplerTex, uv + float2(0.0, texel.y)).rgb +
+					tex.Sample(samplerTex, uv + float2(texel.x, 0.0)).rgb +
+					tex.Sample(samplerTex, uv + float2(-texel.x, 0.0)).rgb) * 0.25;
+				return saturate(centre + (centre - blur) * 0.45);
+			}
+
+			// A gentle filmic curve: smoothstep pulled in by strength, so the ends of the range stay
+			// where they were and only the middle deepens. A straight multiply cannot do this, which
+			// is why the shadows and the highlights of a 1998 game both look flat.
+			float filmicCurve(float x, float strength)
+			{
+				float s = x * x * (3.0 - 2.0 * x);
+				return lerp(x, s, strength);
+			}
+
+			float3 gradeImage(float3 c)
+			{
+				c = float3(filmicCurve(c.r, 0.35), filmicCurve(c.g, 0.35), filmicCurve(c.b, 0.35));
+				float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
+				c = lerp(float3(luma, luma, luma), c, 1.08);
+				// Warmer where it is bright, cooler where it is dark. Small enough that it reads as
+				// light rather than as a tint.
+				c += float3(0.012, 0.005, -0.008) * luma;
+				return saturate(c);
+			}
+
+			float3 vignetteImage(float3 c, float2 uv)
+			{
+				float2 d = uv - 0.5;
+				return c * saturate(1.0 - dot(d, d) * 0.55);
+			}
+
 			Output main(Input input)
 			{
 				Output output;
-				float3 color = gammaCorrect(colorCorrect(tex.Sample(samplerTex, input.texCoord).rgb));
+				// Sharpened before the colour work, so the grade and the curve are applied to clean
+				// edges rather than to edges the grade has already softened.
+				float3 color = gammaCorrect(colorCorrect(sharpenImage(input.texCoord)));
+				color = vignetteImage(gradeImage(color), input.texCoord);
 			#if defined(HDR_MODE)
 				output.outColor = float4(linearHdr(color), 1.0f);
 			#else

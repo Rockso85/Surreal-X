@@ -1678,3 +1678,22 @@ one behaviour rather than two.
 
 What remains for lighting: baked lightmaps, per-pixel level lights, the shadow atlas, relief and
 bump maps.
+
+## Post processing in the present pass (1.1.65)
+
+The present pass was doing a gamma correction, a colour correct and dither, and nothing else. Three
+effects are added there, on the finished frame:
+
+- **Sharpening.** Four taps plus the centre, contrast adaptive, at 0.45 strength. The scene is drawn
+  at the panel resolution with 4x MSAA and then sampled by the present pass, so a light pass over the
+  edges is what makes it read as resolved rather than soft.
+- **A filmic curve.** Smoothstep pulled in by 0.35, applied per channel, then saturation lifted eight
+  percent and a small warm highlight / cool shadow offset. This deepens the middle of the range
+  without touching pure black or pure white, which a straight multiply cannot do.
+- **A vignette.** `1 - r^2 * 0.55` in squared distance from the centre, so about twelve percent at the
+  corners.
+
+All of it lives in `shaders/Present.frag`, so it cannot interact with anything in the scene: no depth
+buffer, no world data, no extra passes, and the HUD is treated exactly like the world rather than
+having something drawn over it. `uwp/check-shaders.py` now builds all sixteen present variants, which
+it never did before; that is the variant set the device creates at startup.

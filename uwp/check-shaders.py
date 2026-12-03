@@ -27,6 +27,12 @@ targets = [
     ("GIDenoise.frag", "ps_5_0", ["DENOISE_VERTICAL"]),
 ]
 
+# Present is compiled into 16 variants at runtime, so every one of them has to build here too.
+for _hdr in ([], ["HDR_MODE"]):
+    for _g in (["GAMMA_MODE_D3D9"], ["GAMMA_MODE_XOPENGL"]):
+        for _c in ([], ["COLOR_CORRECT_MODE0"], ["COLOR_CORRECT_MODE1"], ["COLOR_CORRECT_MODE2"]):
+            targets.append(("Present.frag", "ps_5_0", _hdr + _g + _c))
+
 failed = False
 for name, profile, defines in targets:
     if name not in shaders:
