@@ -3351,7 +3351,8 @@ void D3D11RenderDevice::DrawBatches(bool nextBuffer)
 	static int statsFrame = 0;
 	if ((++statsFrame % 240) == 0)
 	{
-		LogMessage("D3D11Drv: shadow slices on " + std::to_string(ShadowSlicesAssigned) + " surfaces");
+		LogMessage("D3D11Drv: shadow slices on " + std::to_string(ShadowSlicesAssigned) + " surfaces, " +
+			std::to_string(ActorShadowTriangles.size() / 3) + " actor triangles for the next light");
 		ShadowSlicesAssigned = 0;
 		LogMessage("D3D11Drv: draws " + std::to_string(Stats.ComplexSurfaces) + " surfaces, " +
 			std::to_string(Stats.GouraudPolygons) + " gouraud, " + std::to_string(Stats.StencilPolygons) + " stencil, " +
@@ -3573,6 +3574,44 @@ void D3D11RenderDevice::AddShadowCaster(const vec3* points, int count)
 		ShadowCasterPoints.push_back(points[0]);
 		ShadowCasterPoints.push_back(points[i - 1]);
 		ShadowCasterPoints.push_back(points[i]);
+	}
+}
+
+void D3D11RenderDevice::AddActorShadowTriangle(const vec3& a, const vec3& b, const vec3& c)
+{
+	if (!PackDynamicLighting || !PackShadows)
+		return;
+	// Bounded: a level full of meshes should cost a fixed amount per frame, not grow unbounded.
+	if (FrameActorShadowTriangles.size() >= 60000)
+		return;
+	FrameActorShadowTriangles.push_back(a);
+	FrameActorShadowTriangles.push_back(b);
+	FrameActorShadowTriangles.push_back(c);
+}
+
+void D3D11RenderDevice::BeginShadowFrame()
+{
+	ActorShadowTriangles.swap(FrameActorShadowTriangles);
+	FrameActorShadowTriangles.clear();
+}
+
+void D3D11RenderDevice::AppendActorShadowCasters(const vec3& location, float radius)
+{
+	// Only triangles the light can reach: a triangle outside its radius would still be projected
+	// into a face and could occlude the room from the wrong side of the cube.
+	float radiusSqr = radius * radius;
+	for (size_t i = 0; i + 2 < ActorShadowTriangles.size(); i += 3)
+	{
+		const vec3& a = ActorShadowTriangles[i];
+		const vec3& b = ActorShadowTriangles[i + 1];
+		const vec3& c = ActorShadowTriangles[i + 2];
+		vec3 centroid = (a + b + c) * (1.0f / 3.0f);
+		vec3 offset = centroid - location;
+		if (dot(offset, offset) > radiusSqr)
+			continue;
+		ShadowCasterPoints.push_back(a);
+		ShadowCasterPoints.push_back(b);
+		ShadowCasterPoints.push_back(c);
 	}
 }
 

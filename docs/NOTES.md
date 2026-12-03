@@ -1129,3 +1129,19 @@ occlusion term - matching Unreal's lighting means matching its lack of level sel
 Also measured: ground-region luma in the clip oscillates 46.6 -> 53.0 -> 46.1 over about a second. That is
 a pulsing lamp, smooth and periodic, not the shadow term - it is real light animation, which a static
 lightmap cannot show and live lighting can.
+
+## Actor shadows (1.1.35)
+
+The level keeps its baked cubes; everything that is not the map now casts live shadows. Every mesh
+triangle drawn goes through `AddActorShadowTriangle` (world space, the same points the mesh shader
+receives), the renderer keeps the last frame's triangles, and each frame it re-bakes **one** light near
+the camera with that light's static geometry as usual plus the actor triangles it can reach. Eight nearest
+lights rotate, so each cube refreshes about every eighth of a second - one light a frame is a cost the
+renderer already paid when a light moved.
+
+Bounded on purpose: at most 60000 vertices are collected per frame, and triangles whose centroid is
+outside the light's radius are dropped, because a triangle from across the level would still project into
+a face and occlude from the wrong side of the cube.
+
+The stats line now reports `... actor triangles for the next light`, so a run says whether meshes are
+being collected at all: a number near zero means the mesh path is not feeding the collector.

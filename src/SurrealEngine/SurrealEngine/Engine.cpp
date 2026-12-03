@@ -3369,6 +3369,9 @@ void Engine::UpdateLevelShadows()
 	if (!device || !device->PackDynamicLighting || !Level || !Level->Model)
 		return;
 
+	// The triangles drawn last frame are the ones this refresh can use.
+	device->BeginShadowFrame();
+
 	if (ShadowLevel != Level)
 	{
 		BakeLevelShadows(device);
@@ -3393,9 +3396,58 @@ void Engine::UpdateLevelShadows()
 		if (device->BeginShadowLight(location, radius, i) < 0)
 			continue;
 		CollectShadowCasters(device, location, radius);
+		device->AppendActorShadowCasters(location, radius);
 		device->EndShadowLight();
-		break;
+		return;
 	}
+
+	// Nothing moved, so spend the frame giving items and characters a shadow: re-bake the next
+	// light near the camera with the level as usual plus the meshes drawn last frame. One light a
+	// frame keeps each cube fresh about every eighth of a second.
+	if (ShadowBakedLightCount == 0 || !CameraActor)
+		return;
+
+	vec3 eye = CameraActor->Location();
+	int nearest[8];
+	float nearestDist[8];
+	int nearestCount = 0;
+	for (int i = 0; i < ShadowBakedLightCount && nearestCount < 8; i++)
+	{
+		vec3 offset = ShadowLightLocations[i] - eye;
+		nearest[nearestCount] = i;
+		nearestDist[nearestCount] = dot(offset, offset);
+		nearestCount++;
+	}
+	for (int i = nearestCount; i < ShadowBakedLightCount; i++)
+	{
+		vec3 offset = ShadowLightLocations[i] - eye;
+		float distSqr = dot(offset, offset);
+		int worst = 0;
+		for (int j = 1; j < nearestCount; j++)
+		{
+			if (nearestDist[j] > nearestDist[worst])
+				worst = j;
+		}
+		if (distSqr < nearestDist[worst])
+		{
+			nearest[worst] = i;
+			nearestDist[worst] = distSqr;
+		}
+	}
+
+	ShadowRefreshCursor = (ShadowRefreshCursor + 1) % nearestCount;
+	int index = nearest[ShadowRefreshCursor];
+	UActor* actor = ShadowLightActors[index];
+	if (!actor)
+		return;
+
+	vec3 location = actor->Location();
+	float radius = actor->WorldLightRadius();
+	if (device->BeginShadowLight(location, radius, index) < 0)
+		return;
+	CollectShadowCasters(device, location, radius);
+	device->AppendActorShadowCasters(location, radius);
+	device->EndShadowLight();
 }
 
 void Engine::BakeLevelShadows(RenderDevice* device)

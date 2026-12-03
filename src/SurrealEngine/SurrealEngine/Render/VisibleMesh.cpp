@@ -254,6 +254,9 @@ bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, UActor* lightLoca
 		renderflags |= PF_RenderFog;
 
 		SetActorPackLighting(frame, vertexLight);
+		// This mesh is not the level, so it casts a live shadow. The renderer collects the
+		// triangles and refreshes one nearby light per frame with them.
+		frame->Device->AddActorShadowTriangle(vertices[0].Point, vertices[1].Point, vertices[2].Point);
 		frame->Device->DrawGouraudPolygon(texinfo, vertices, 3, renderflags);
 	}
 	return needTranslucentPass;
@@ -575,6 +578,9 @@ bool VisibleMesh::DrawLodMeshFace(VisibleFrame* frame, UActor* actor, UActor* li
 		renderflags |= PF_RenderFog;
 
 		SetActorPackLighting(frame, vertexLight);
+		// This mesh is not the level, so it casts a live shadow. The renderer collects the
+		// triangles and refreshes one nearby light per frame with them.
+		frame->Device->AddActorShadowTriangle(vertices[0].Point, vertices[1].Point, vertices[2].Point);
 		frame->Device->DrawGouraudPolygon(texinfo, vertices, 3, renderflags);
 	}
 
@@ -816,6 +822,9 @@ bool VisibleMesh::DrawMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLo
 		renderflags |= PF_RenderFog;
 
 		SetActorPackLighting(frame, vertexLight);
+		// This mesh is not the level, so it casts a live shadow. The renderer collects the
+		// triangles and refreshes one nearby light per frame with them.
+		frame->Device->AddActorShadowTriangle(vertices[0].Point, vertices[1].Point, vertices[2].Point);
 		frame->Device->DrawGouraudPolygon(texinfo, vertices, 3, renderflags);
 	}
 	return needTranslucentPass;
@@ -1089,6 +1098,9 @@ bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* 
 		renderflags |= PF_RenderFog;
 
 		SetActorPackLighting(frame, vertexLight);
+		// This mesh is not the level, so it casts a live shadow. The renderer collects the
+		// triangles and refreshes one nearby light per frame with them.
+		frame->Device->AddActorShadowTriangle(vertices[0].Point, vertices[1].Point, vertices[2].Point);
 		frame->Device->DrawGouraudPolygon(texinfo, vertices, 3, renderflags);
 	}
 
