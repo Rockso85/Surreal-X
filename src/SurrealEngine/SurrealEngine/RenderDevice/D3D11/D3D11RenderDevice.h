@@ -452,6 +452,8 @@ private:
 	float ShadowLightRadii[MaxShadowLights] = {};
 	bool ShadowLightValid[MaxShadowLights] = {};
 	int ShadowLightCount = 0;
+	bool ShadowDiagnosticDone = false;
+	unsigned long long ShadowSlicesAssigned = 0;
 	int ShadowLightBeingBaked = -1;
 	std::vector<vec3> ShadowCasterPoints;
 

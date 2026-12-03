@@ -972,3 +972,20 @@ the shader still rejects any fragment whose distance to the light exceeds the li
 
 Note that the selection attenuation (used only for sorting the eight strongest) is computed from the
 reduced distance, so a large polygon ranks its lights by how close each one gets to any part of it.
+
+## Shadow face basis mismatch (1.1.25)
+
+The depth pass and the lookup each picked a face by the dominant axis of the direction to the light,
+then sampled that face with its own right/up axes. Five of the six agreed. The -X face did not: the
+bake used right (0,-1,0), the shader used (1,0,0), so every fragment in the -X wedge of a light
+projected its lookup onto an axis that is not part of that face at all. The result is a lookup that
+reads an edge texel and compares against a depth belonging to some unrelated part of the level, which
+reads as broad dark patches - and as light vanishing from whichever side of a lamp the player is
+standing on.
+
+Both tables are now identical, face for face (the comment above the shader's selection lists all six).
+
+Diagnostics added in the same build: after the first light is baked, one face is copied to a staging
+texture and logged as depth range and how many texels were written, and the number of surfaces that
+received a shadow slice is counted (`ShadowSlicesAssigned`). A face logged as all 1.0 means the depth
+pass drew nothing; a face with a real range plus zero slices means the lookup never asks for it.

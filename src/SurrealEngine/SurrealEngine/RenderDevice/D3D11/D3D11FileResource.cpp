@@ -549,29 +549,38 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 							float3 faceRight;
 							float3 faceUp;
 							int face;
+							// These six bases are the ones in D3D11RenderDevice.cpp, face for face:
+							//   +X ( 1,0,0) right ( 0, 1,0) up (0,0,1)      -X (-1,0,0) right ( 0,-1,0) up (0,0,1)
+							//   +Y ( 0,1,0) right (-1, 0,0) up (0,0,1)      -Y ( 0,-1,0) right ( 1, 0,0) up (0,0,1)
+							//   +Z ( 0,0,1) right ( 1, 0,0) up (0,1,0)      -Z ( 0,0,-1) right ( 1, 0,0) up (0,-1,0)
+							// A face is selected by the dominant axis of the direction to the light, which is
+							// how the bake chose which tile to render into. Any difference here reads the
+							// wrong part of a tile and compares depths that have nothing to do with the
+							// fragment.
+							float sign_ = 0.0;
 							if (ad.x >= ad.y && ad.x >= ad.z)
 							{
-								bool positive = toShadow.x > 0.0;
-								face = positive ? 0 : 1;
-								faceDirection = float3(positive ? 1.0 : -1.0, 0.0, 0.0);
-								faceRight = float3(0.0, positive ? 1.0 : -1.0, 0.0);
+								sign_ = toShadow.x > 0.0 ? 1.0 : -1.0;
+								face = sign_ > 0.0 ? 0 : 1;
+								faceDirection = float3(sign_, 0.0, 0.0);
+								faceRight = float3(0.0, sign_, 0.0);
 								faceUp = float3(0.0, 0.0, 1.0);
 							}
 							else if (ad.y >= ad.z)
 							{
-								bool positive = toShadow.y > 0.0;
-								face = positive ? 2 : 3;
-								faceDirection = float3(0.0, positive ? 1.0 : -1.0, 0.0);
-								faceRight = float3(positive ? -1.0 : 1.0, 0.0, 0.0);
+								sign_ = toShadow.y > 0.0 ? 1.0 : -1.0;
+								face = sign_ > 0.0 ? 2 : 3;
+								faceDirection = float3(0.0, sign_, 0.0);
+								faceRight = float3(-sign_, 0.0, 0.0);
 								faceUp = float3(0.0, 0.0, 1.0);
 							}
 							else
 							{
-								bool positive = toShadow.z > 0.0;
-								face = positive ? 4 : 5;
-								faceDirection = float3(0.0, 0.0, positive ? 1.0 : -1.0);
+								sign_ = toShadow.z > 0.0 ? 1.0 : -1.0;
+								face = sign_ > 0.0 ? 4 : 5;
+								faceDirection = float3(0.0, 0.0, sign_);
 								faceRight = float3(1.0, 0.0, 0.0);
-								faceUp = float3(0.0, positive ? 1.0 : -1.0, 0.0);
+								faceUp = float3(0.0, sign_, 0.0);
 							}
 
 							float farZ = max(PackShadowWorld[i].w, 8.0);

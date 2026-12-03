@@ -2283,7 +2283,10 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 		// Live lighting reads that light's depth cube from the atlas, when it has one.
 		int shadowIndex = FindShadowLight(Surface.LightLocations[i]);
 		if (shadowIndex >= 0)
+		{
 			info.packlights.Shadow[i] = vec4((float)(shadowIndex * 6), 0.0f, 0.0f, 0.0f);
+			ShadowSlicesAssigned++;
+		}
 	}
 	// Tessellation needs the surface's own UV rectangle: the displacement fades to zero at
 	// its edges, otherwise neighbouring surfaces would open cracks along every seam.
@@ -3662,6 +3665,52 @@ void D3D11RenderDevice::RenderShadowFaces(int index, const vec3& location, float
 		Context->UpdateSubresource(ShadowConstantBuffer, 0, nullptr, &constants, 0, 0);
 
 		Context->Draw((UINT)vertexCount, 0);
+	}
+
+	// Diagnostic: report what actually landed in the atlas. A face of all 1.0 means the depth pass
+	// drew nothing, which is a very different problem from a lookup that reads the wrong tile.
+	if (index == 0 && !ShadowDiagnosticDone)
+	{
+		ShadowDiagnosticDone = true;
+		D3D11_TEXTURE2D_DESC stageDesc = {};
+		stageDesc.Width = ShadowFaceSize;
+		stageDesc.Height = ShadowFaceSize;
+		stageDesc.MipLevels = 1;
+		stageDesc.ArraySize = 1;
+		stageDesc.Format = DXGI_FORMAT_R32_TYPELESS;
+		stageDesc.SampleDesc.Count = 1;
+		stageDesc.Usage = D3D11_USAGE_STAGING;
+		stageDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+		ID3D11Texture2D* staging = nullptr;
+		if (SUCCEEDED(Device->CreateTexture2D(&stageDesc, nullptr, &staging)))
+		{
+			Context->CopySubresourceRegion(staging, 0, 0, 0, 0, ShadowAtlas, 0, nullptr);
+			D3D11_MAPPED_SUBRESOURCE mapped = {};
+			if (SUCCEEDED(Context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)))
+			{
+				float lowest = 1.0f;
+				float highest = 0.0f;
+				double total = 0.0;
+				int shadowed = 0;
+				for (int y = 0; y < ShadowFaceSize; y++)
+				{
+					const float* row = (const float*)((const uint8_t*)mapped.pData + y * mapped.RowPitch);
+					for (int x = 0; x < ShadowFaceSize; x++)
+					{
+						float value = row[x];
+						if (value < lowest) lowest = value;
+						if (value > highest) highest = value;
+						total += value;
+						if (value < 0.999f) shadowed++;
+					}
+				}
+				Context->Unmap(staging, 0);
+				LogMessage("Shadows: face 0 depth range " + std::to_string(lowest) + " .. " + std::to_string(highest) +
+					" mean " + std::to_string((float)(total / (ShadowFaceSize * ShadowFaceSize))) +
+					", " + std::to_string(shadowed) + " of " + std::to_string(ShadowFaceSize * ShadowFaceSize) + " texels written");
+			}
+			staging->Release();
+		}
 	}
 
 	// Put the pipeline back the way the frame expects to find it.
