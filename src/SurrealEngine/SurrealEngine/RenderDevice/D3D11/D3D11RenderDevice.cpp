@@ -336,6 +336,7 @@ bool D3D11RenderDevice::Init(int NewX, int NewY, bool Fullscreen)
 		CreateScenePass();
 		CreatePresentPass();
 		CreateBloomPass();
+		CreateGIPass();
 
 		Textures.reset(new D3D11TextureManager(this));
 		Uploads.reset(new D3D11UploadManager(this));
@@ -657,6 +658,10 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 	SceneBuffers.HitBufferShaderView.reset();
 	SceneBuffers.PPHitBufferView.reset();
 	SceneBuffers.DepthBufferView.reset();
+	SceneBuffers.DepthShaderView.reset();
+	SceneBuffers.GIBufferShaderView.reset();
+	SceneBuffers.GIBufferView.reset();
+	SceneBuffers.GIBuffer.reset();
 	for (int i = 0; i < 2; i++)
 	{
 		SceneBuffers.PPImageShaderView[i].reset();
@@ -791,6 +796,22 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 	ThrowIfFailed(result, "CreateDepthStencilView(DepthBuffer) failed");
 	SetDebugName(SceneBuffers.DepthBufferView, "SceneBuffers.DepthBufferView");
 
+	// The depth buffer can be read as a shader resource as long as it is not multisampled, and the
+	// global illumination pass reconstructs its view positions from exactly this.
+	SceneBuffers.DepthShaderView.reset();
+	if (SceneBuffers.Multisample <= 1)
+	{
+		D3D11_SHADER_RESOURCE_VIEW_DESC depthSrvDesc = {};
+		depthSrvDesc.Format = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+		depthSrvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+		depthSrvDesc.Texture2D.MipLevels = 1;
+		result = Device->CreateShaderResourceView(SceneBuffers.DepthBuffer, &depthSrvDesc, SceneBuffers.DepthShaderView.TypedInitPtr());
+		if (SUCCEEDED(result))
+			SetDebugName(SceneBuffers.DepthShaderView, "SceneBuffers.DepthShaderView");
+		else
+			SceneBuffers.DepthShaderView.reset();
+	}
+
 	for (int i = 0; i < 2; i++)
 	{
 		result = Device->CreateRenderTargetView(SceneBuffers.PPImage[i], nullptr, SceneBuffers.PPImageView[i].TypedInitPtr());
@@ -801,6 +822,32 @@ void D3D11RenderDevice::ResizeSceneBuffers(int width, int height, int multisampl
 		ThrowIfFailed(result, "CreateShaderResourceView(PPImage) failed");
 		SetDebugName(SceneBuffers.PPImageShaderView[i], "SceneBuffers.PPImageShaderView");
 	}
+
+	// Half resolution: a screen-space ray march at full 1080p is far more work per pixel than this
+	// hardware can spare, and the result is a soft indirect term that upscales cleanly.
+	texDesc = {};
+	texDesc.Usage = D3D11_USAGE_DEFAULT;
+	texDesc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+	texDesc.Width = (width + 1) / 2;
+	texDesc.Height = (height + 1) / 2;
+	SceneBuffers.GIBufferSizeX = (int)texDesc.Width;
+	SceneBuffers.GIBufferSizeY = (int)texDesc.Height;
+	texDesc.MipLevels = 1;
+	texDesc.ArraySize = 1;
+	texDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+	texDesc.SampleDesc.Count = 1;
+	texDesc.SampleDesc.Quality = 0;
+	result = Device->CreateTexture2D(&texDesc, nullptr, SceneBuffers.GIBuffer.TypedInitPtr());
+	ThrowIfFailed(result, "CreateTexture2D(GIBuffer) failed");
+	SetDebugName(SceneBuffers.GIBuffer, "SceneBuffers.GIBuffer");
+
+	result = Device->CreateRenderTargetView(SceneBuffers.GIBuffer, nullptr, SceneBuffers.GIBufferView.TypedInitPtr());
+	ThrowIfFailed(result, "CreateRenderTargetView(GIBuffer) failed");
+	SetDebugName(SceneBuffers.GIBufferView, "SceneBuffers.GIBufferView");
+
+	result = Device->CreateShaderResourceView(SceneBuffers.GIBuffer, nullptr, SceneBuffers.GIBufferShaderView.TypedInitPtr());
+	ThrowIfFailed(result, "CreateShaderResourceView(GIBuffer) failed");
+	SetDebugName(SceneBuffers.GIBufferShaderView, "SceneBuffers.GIBufferShaderView");
 
 	int bloomWidth = width;
 	int bloomHeight = height;
@@ -1297,6 +1344,10 @@ void D3D11RenderDevice::ReleaseSceneBuffers()
 	SceneBuffers.HitBufferShaderView.reset();
 	SceneBuffers.PPHitBufferView.reset();
 	SceneBuffers.DepthBufferView.reset();
+	SceneBuffers.DepthShaderView.reset();
+	SceneBuffers.GIBufferShaderView.reset();
+	SceneBuffers.GIBufferView.reset();
+	SceneBuffers.GIBuffer.reset();
 	for (int i = 0; i < 2; i++)
 	{
 		SceneBuffers.PPImageShaderView[i].reset();
@@ -1496,6 +1547,83 @@ void D3D11RenderDevice::ComputeBlurSamples(int sampleCount, float blurAmount, fl
 	for (int i = 0; i < sampleCount; i++)
 	{
 		sampleWeights[i] /= totalWeights;
+	}
+}
+
+void D3D11RenderDevice::CreateGIPass()
+{
+	CreatePixelShader(GIPass.GIMarch, "GIPass.GIMarch", "shaders/GI.frag");
+	CreatePixelShader(GIPass.GIComposite, "GIPass.GIComposite", "shaders/GIComposite.frag");
+
+	D3D11_BUFFER_DESC bufDesc = {};
+	bufDesc.Usage = D3D11_USAGE_DEFAULT;
+	bufDesc.ByteWidth = sizeof(D3D11GIPushConstants);
+	bufDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	HRESULT result = Device->CreateBuffer(&bufDesc, nullptr, GIPass.GIConstantBuffer.TypedInitPtr());
+	ThrowIfFailed(result, "CreateBuffer(GIPass.GIConstantBuffer) failed");
+	SetDebugName(GIPass.GIConstantBuffer, "GIPass.GIConstantBuffer");
+}
+
+void D3D11RenderDevice::RunGIPass()
+{
+	if (!SceneBuffers.GIBuffer || !SceneBuffers.DepthShaderView || !CurrentFrame)
+		return;
+	if (!GIPass.GIMarch || !GIPass.GIComposite || !GIPass.GIConstantBuffer)
+		return;
+
+	D3D11GIPushConstants pushconstants = {};
+	pushconstants.ViewToClip = CurrentFrame->Projection;
+	pushconstants.ProjParams = vec4(1.0f, 32768.0f, RProjZ, Aspect);
+	pushconstants.GIParams = vec4(GIStrength, 512.0f, 8.0f, (float)GIFrameCounter);
+	pushconstants.Screen = vec4((float)SceneBuffers.GIBufferSizeX, (float)SceneBuffers.GIBufferSizeY,
+		(float)SceneBuffers.Width, (float)SceneBuffers.Height);
+	GIFrameCounter++;
+
+	D3D11_VIEWPORT viewport = {};
+	viewport.MaxDepth = 1.0f;
+	viewport.Width = (float)SceneBuffers.GIBufferSizeX;
+	viewport.Height = (float)SceneBuffers.GIBufferSizeY;
+
+	UINT stride = sizeof(vec2);
+	UINT offset = 0;
+	ID3D11Buffer* vertexBuffers[1] = { PresentPass.PPStepVertexBuffer.get() };
+	ID3D11Buffer* cbs[1] = { GIPass.GIConstantBuffer.get() };
+	Context->IASetVertexBuffers(0, 1, vertexBuffers, &stride, &offset);
+	Context->IASetInputLayout(PresentPass.PPStepLayout);
+	Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	Context->VSSetShader(PresentPass.PPStep, nullptr, 0);
+	Context->RSSetState(PresentPass.RasterizerState);
+	Context->OMSetDepthStencilState(PresentPass.DepthStencilState, 0);
+	Context->OMSetBlendState(PresentPass.BlendState, nullptr, 0xffffffff);
+	Context->PSSetConstantBuffers(0, 1, cbs);
+	Context->UpdateSubresource(GIPass.GIConstantBuffer, 0, nullptr, &pushconstants, 0, 0);
+
+	// The march: scene colour and depth in, indirect light out.
+	{
+		ID3D11RenderTargetView* rtvs[1] = { SceneBuffers.GIBufferView.get() };
+		ID3D11ShaderResourceView* srvs[2] = { SceneBuffers.PPImageShaderView[0].get(), SceneBuffers.DepthShaderView.get() };
+		Context->OMSetRenderTargets(1, rtvs, nullptr);
+		Context->RSSetViewports(1, &viewport);
+		Context->PSSetShader(GIPass.GIMarch, nullptr, 0);
+		Context->PSSetShaderResources(0, 2, srvs);
+		Context->Draw(6, 0);
+		ID3D11ShaderResourceView* nullsrvs[2] = { nullptr, nullptr };
+		Context->PSSetShaderResources(0, 2, nullsrvs);
+	}
+
+	// Composite: add the indirect term over the scene, the same way bloom adds its glow.
+	{
+		ID3D11RenderTargetView* rtvs[1] = { SceneBuffers.PPImageView[0].get() };
+		ID3D11ShaderResourceView* srvs[1] = { SceneBuffers.GIBufferShaderView.get() };
+		viewport.Width = (float)SceneBuffers.Width;
+		viewport.Height = (float)SceneBuffers.Height;
+		Context->OMSetRenderTargets(1, rtvs, nullptr);
+		Context->RSSetViewports(1, &viewport);
+		Context->OMSetBlendState(BloomPass.AdditiveBlendState, nullptr, 0xffffffff);
+		Context->PSSetShader(GIPass.GIComposite, nullptr, 0);
+		Context->PSSetShaderResources(0, 1, srvs);
+		Context->Draw(6, 0);
+		Context->OMSetBlendState(PresentPass.BlendState, nullptr, 0xffffffff);
 	}
 }
 
@@ -1840,6 +1968,12 @@ void D3D11RenderDevice::Unlock(bool Blit)
 		if (Bloom)
 		{
 			RunBloomPass();
+		}
+
+		// After bloom, so the indirect term sees the same image the present pass will read.
+		if (PackGI)
+		{
+			RunGIPass();
 		}
 
 		ID3D11RenderTargetView* rtvs[1] = { BackBufferView.get() };

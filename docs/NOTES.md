@@ -1215,3 +1215,30 @@ What is achievable on this hardware and this API is a screen-space pass: SSAO fr
 buffers already in the scene target, or a cheap screen-space bounce that samples the lit colour of
 neighbouring pixels. Both work on top of baked lightmaps and neither needs per-frame light maths. That is
 the next thing to build, as its own change, behind its own console row.
+
+## Screen-space global illumination (1.1.41)
+
+Settings has a "Global illumination" row: Off / Low / Full, saved to the user ini as
+`SurrealConsole.GlobalIllumination`. It is off by default.
+
+This is the ReShade-style technique, built in rather than injected: a half resolution pass marches
+short rays through the depth buffer from every pixel, along its polygon normal, and adds the colour
+it hits back onto the scene. No DXR, no BVH, no acceleration structures - it only knows what is on
+screen, which is exactly the trade ReShade RTGI makes, and it is why the effect is strongest in
+enclosed spaces with lots of visible surfaces.
+
+Implementation notes, for the next person:
+
+- The pass runs after bloom in `Unlock`, inside `D3D11RenderDevice::RunGIPass`. It reads
+  `PPImage[0]` plus a depth SRV, writes a half resolution `GIBuffer`, then adds that buffer over
+  `PPImageView[0]` with the additive blend state bloom already uses. Present is untouched.
+- The depth buffer is `D32_FLOAT_S8X24_UINT` created without `D3D11_BIND_SHADER_RESOURCE`; the SRV
+  is created with format `R32_FLOAT_X8X24_TYPELESS`. Multisampled depth cannot be read, so on a
+  multisampled scene buffer the pass is skipped rather than misrendering.
+- View positions come back from depth analytically (`z = near / (1 - d * (far - near) / far)`, left
+  handed, zero-to-positive-w) because this codebase has no mat4 inverse.
+- Normals are the reconstructed polygon normal from `ddx`/`ddy` of the view position, flipped to
+  face the eye. There is no normal buffer, and adding one is the obvious next upgrade.
+- 8 directions x 8 steps, jittered per pixel by a frame counter. There is no temporal accumulation,
+  so higher strengths will show some crawl in motion; a history buffer is the next upgrade.
+- Strength adds light, so Full (0.75) is deliberately not subtle.

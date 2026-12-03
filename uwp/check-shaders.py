@@ -20,6 +20,8 @@ targets = [
     ("Scene.frag", "ps_5_0", ["ALPHATEST"]),
     ("Scene.frag", "ps_5_0", ["DEPTHCLEAR"]),
     ("Shadow.vert", "vs_5_0", []),
+    ("GI.frag", "ps_5_0", []),
+    ("GIComposite.frag", "ps_5_0", []),
 ]
 
 failed = False

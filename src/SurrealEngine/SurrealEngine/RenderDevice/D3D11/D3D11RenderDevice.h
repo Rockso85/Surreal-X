@@ -79,6 +79,14 @@ struct D3D11BloomPushConstants
 	float SampleWeights[8];
 };
 
+struct D3D11GIPushConstants
+{
+	mat4 ViewToClip;
+	vec4 ProjParams;	// x = near, y = far, z = tan(fov/2), w = aspect
+	vec4 GIParams;		// x = strength, y = radius in view units, z = steps, w = frame counter
+	vec4 Screen;		// xy = gi buffer size, zw = scene size
+};
+
 class D3D11RenderDevice : public RenderDevice
 {
 public:
@@ -165,6 +173,14 @@ public:
 		ComPtr<ID3D11RenderTargetView> PPHitBufferView;
 		ComPtr<ID3D11RenderTargetView> PPImageView[2];
 		ComPtr<ID3D11ShaderResourceView> HitBufferShaderView;
+
+		// Screen-space global illumination: half resolution ray march, added over the scene.
+		ComPtr<ID3D11Texture2D> GIBuffer;
+		ComPtr<ID3D11RenderTargetView> GIBufferView;
+		ComPtr<ID3D11ShaderResourceView> GIBufferShaderView;
+		ComPtr<ID3D11ShaderResourceView> DepthShaderView;
+		int GIBufferSizeX = 0;
+		int GIBufferSizeY = 0;
 		ComPtr<ID3D11ShaderResourceView> PPImageShaderView[2];
 		enum { NumBloomLevels = 4 };
 		PPBlurLevel BlurLevels[NumBloomLevels];
@@ -269,7 +285,15 @@ public:
 		ComPtr<ID3D11PixelShader> BlurHorizontal;
 		ComPtr<ID3D11Buffer> ConstantBuffer;
 		ComPtr<ID3D11BlendState> AdditiveBlendState;
+
 	} BloomPass;
+
+	struct D3D11GIPass
+	{
+		ComPtr<ID3D11PixelShader> GIMarch;
+		ComPtr<ID3D11PixelShader> GIComposite;
+		ComPtr<ID3D11Buffer> GIConstantBuffer;
+	} GIPass;
 
 	std::unique_ptr<D3D11TextureManager> Textures;
 	std::unique_ptr<D3D11UploadManager> Uploads;
@@ -315,6 +339,8 @@ private:
 
 	void CreatePresentPass();
 	void CreateBloomPass();
+	void CreateGIPass();
+	void RunGIPass();
 	void CreateScenePass();
 	void ReleaseScenePass();
 	void ReleaseBloomPass();
@@ -398,6 +424,7 @@ private:
 	vec4 FlashFog = vec4(0.0f);
 	SceneNode* CurrentFrame = nullptr;
 	float Aspect = 0.0f;
+	int GIFrameCounter = 0;
 	float RProjZ = 0.0f;
 	float RFX2 = 0.0f;
 	float RFY2 = 0.0f;

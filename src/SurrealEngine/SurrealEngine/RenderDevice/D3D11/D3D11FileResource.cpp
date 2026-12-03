@@ -677,6 +677,171 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 			}
 		)";
 	}
+	else if (filename == "shaders/GI.frag")
+	{
+		return R"(
+			struct Input
+			{
+				float4 fragCoord : SV_Position;
+				float2 texCoord : PixelTexCoord;
+			};
+
+			struct Output
+			{
+				float4 outColor : SV_Target;
+			};
+
+			cbuffer GIPushConstants
+			{
+				float4x4 ViewToClip;
+				float4 ProjParams;	// x = near, y = far, z = tan(fov/2), w = aspect
+				float4 GIParams;	// x = strength, y = radius, z = steps, w = frame
+				float4 Screen;		// xy = gi size, zw = scene size
+			}
+
+			SamplerState samplerTex
+			{
+				Filter = MIN_MAG_MIP_LINEAR;
+				AddressU = Clamp;
+				AddressV = Clamp;
+			};
+
+			Texture2D tex;
+			Texture2D texDepth;
+
+			// The projection is a left handed frustum with z in 0..1, so view depth is recovered
+			// straight from the stored value; no inverse matrix is needed and none exists here.
+			float3 viewPosFromDepth(float2 uv, float d)
+			{
+				float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+				float z = ProjParams.x / max(1.0 - d * ((ProjParams.y - ProjParams.x) / ProjParams.y), 1e-6);
+				return float3(ndc.x * z * ProjParams.z * ProjParams.w, ndc.y * z * ProjParams.z, z);
+			}
+
+			float hash(float2 p, float f)
+			{
+				return frac(sin(dot(p + f, float2(12.9898, 78.233))) * 43758.5453);
+			}
+
+			Output main(Input input)
+			{
+				Output output;
+				float2 uv = input.texCoord;
+				float depth = texDepth.SampleLevel(samplerTex, uv, 0).r;
+
+				// Nothing was drawn here: no surface to bounce off.
+				if (depth >= 0.9999 || depth <= 0.0)
+				{
+					output.outColor = float4(0.0, 0.0, 0.0, 1.0);
+					return output;
+				}
+
+				float3 pos = viewPosFromDepth(uv, depth);
+
+				// Polygon normal from the reconstructed surface, facing the eye.
+				float3 n = cross(ddx(pos), ddy(pos));
+				float nlen = length(n);
+				n = nlen > 1e-8 ? n / nlen : float3(0.0, 0.0, -1.0);
+				if (dot(n, normalize(-pos)) < 0.0)
+					n = -n;
+
+				float3 tangent = normalize(abs(n.z) < 0.9 ? cross(n, float3(0.0, 0.0, 1.0)) : cross(n, float3(1.0, 0.0, 0.0)));
+				float3 bitangent = cross(n, tangent);
+
+				float radius = max(GIParams.y, 1.0);
+				int steps = (int)max(GIParams.z, 1.0);
+				float frame = GIParams.w;
+				float thickness = max(radius * 0.08, 1.0);
+
+				float3 indirect = float3(0.0, 0.0, 0.0);
+				float weight = 0.0;
+
+				const int directions = 8;
+				for (int i = 0; i < directions; i++)
+				{
+					float a = (i + hash(uv * Screen.xy, frame)) * (6.2831853 / directions);
+					float r = sqrt(hash(uv.yx * Screen.xy, frame + 7.0));
+					float3 dir = normalize(tangent * (r * cos(a)) + bitangent * (r * sin(a)) + n * sqrt(max(1.0 - r * r, 0.0)));
+
+					for (int step = 1; step <= steps; step++)
+					{
+						float dist = radius * (float)step / (float)steps;
+						float3 p = pos + dir * dist;
+						float4 clip = mul(ViewToClip, float4(p, 1.0));
+						if (clip.w <= 0.0)
+							break;
+
+						float2 huv = float2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
+						if (huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0)
+							break;
+
+						float hd = texDepth.SampleLevel(samplerTex, huv, 0).r;
+						if (hd >= 0.9999)
+							continue;
+
+						float3 hp = viewPosFromDepth(huv, hd);
+						float difference = hp.z - p.z;
+						if (difference > 0.0 && difference < thickness)
+						{
+							// A surface in front of the ray, close enough to be what it would hit.
+							float atten = saturate(1.0 - dist / radius);
+							indirect += tex.SampleLevel(samplerTex, huv, 0).rgb * atten;
+							weight += atten;
+							break;
+						}
+
+						// The ray is behind solid geometry: it can no longer hit anything.
+						if (difference < -thickness)
+							break;
+					}
+				}
+
+				float3 gi = weight > 0.0 ? indirect / max(weight, 1e-4) : float3(0.0, 0.0, 0.0);
+				output.outColor = float4(gi, 1.0);
+				return output;
+			}
+		)";
+	}
+	else if (filename == "shaders/GIComposite.frag")
+	{
+		return R"(
+			struct Input
+			{
+				float4 fragCoord : SV_Position;
+				float2 texCoord : PixelTexCoord;
+			};
+
+			struct Output
+			{
+				float4 outColor : SV_Target;
+			};
+
+			cbuffer GIPushConstants
+			{
+				float4x4 ViewToClip;
+				float4 ProjParams;
+				float4 GIParams;
+				float4 Screen;
+			}
+
+			SamplerState samplerTex
+			{
+				Filter = MIN_MAG_MIP_LINEAR;
+				AddressU = Clamp;
+				AddressV = Clamp;
+			};
+
+			Texture2D tex;
+
+			Output main(Input input)
+			{
+				Output output;
+				float3 c = tex.SampleLevel(samplerTex, input.texCoord, 0).rgb;
+				output.outColor = float4(c * GIParams.x, 1.0);
+				return output;
+			}
+		)";
+	}
 	else if (filename == "shaders/Present.frag")
 	{
 		return R"(

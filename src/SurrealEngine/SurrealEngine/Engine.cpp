@@ -211,6 +211,8 @@ void Engine::Run()
 	// Per-light shadows in live lighting. Its own switch: turning it off leaves the lighting alone,
 	// which is what tells a shadow artefact apart from a lighting one.
 	consoleShadows = IniBool("SurrealConsole", "Shadows", true);
+	consoleGlobalIllumination = atoi(packages->GetIniValue("user", "SurrealConsole", "GlobalIllumination", "0").c_str());
+	consoleGlobalIllumination = std::clamp(consoleGlobalIllumination, 0, 2);
 	consoleRelief = atoi(packages->GetIniValue("user", "SurrealConsole", "ReliefIntensity", "50").c_str()) * 0.01f;
 	if (!(consoleRelief >= 0.0f && consoleRelief <= 1.0f))
 		consoleRelief = 0.5f;
@@ -247,6 +249,8 @@ void Engine::Run()
 		device->PackPerPixel = consolePerPixel;
 		device->PackDynamicLighting = consoleDynamicLighting;
 		device->PackShadows = consoleShadows;
+		device->PackGI = consoleGlobalIllumination > 0;
+		device->GIStrength = consoleGlobalIllumination == 1 ? 0.35f : 0.75f;
 	// Turning live lighting on needs the light depth cubes; turning it off leaves them alone so
 	// the next switch back is instant.
 	ShadowLevel = nullptr;
@@ -2593,11 +2597,17 @@ namespace
 			Shadows = 14,
 			MusicVolume = 15,
 			SoundVolume = 16,
-			Back = 17
+			GlobalIllumination = 17,
+			Back = 18
 	};
 
 	// Fixed number of writable slots; the load page lists only the ones that exist.
 	const int MaxSaveSlots = 8;
+
+	std::string GILabel(int level)
+	{
+		return level <= 0 ? "Off" : (level == 1 ? "Low" : "Full");
+	}
 
 	std::string OnOff(bool value)
 	{
@@ -2682,7 +2692,10 @@ void Engine::BuildConsoleOverlayPage()
 		addItem("Shadows: " + (consoleShadows ? std::string("On") : std::string("Off")), 14);
 		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 15);
 		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 16);
-		addItem("Back", 17);
+		// Screen-space indirect light: bounce colour gathered from the depth buffer, added over the
+		// baked lightmaps. Costs a half resolution ray march, so it is off by default.
+		addItem("Global illumination: " + GILabel(consoleGlobalIllumination), 17);
+		addItem("Back", 18);
 	}
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save)
 	{
@@ -2840,6 +2853,10 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			ApplyShadows(step > 0.0f);
 			BuildConsoleOverlayPage();
 			break;
+		case ConsoleOverlaySetting::GlobalIllumination:
+			ApplyGlobalIllumination(consoleGlobalIllumination + (step > 0.0f ? 1 : -1));
+			BuildConsoleOverlayPage();
+			break;
 		case ConsoleOverlaySetting::MusicVolume:
 			ApplyMusicVolume(consoleMenuMusicVolume + (int)(step * 26.0f));
 			BuildConsoleOverlayPage();
@@ -2888,6 +2905,10 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			break;
 		case ConsoleOverlaySetting::Shadows:
 			ApplyShadows(!consoleShadows);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::GlobalIllumination:
+			ApplyGlobalIllumination(consoleGlobalIllumination >= 2 ? 0 : consoleGlobalIllumination + 1);
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::Back:
@@ -3482,6 +3503,22 @@ void Engine::ApplyShadows(bool enabled)
 		window->GetRenderDevice()->PackShadows = enabled;
 	packages->SetIniValue("user", "SurrealConsole", "Shadows", enabled ? "True" : "False");
 	LogMessage(std::string("Console menu: shadows ") + (enabled ? "on" : "off"));
+}
+
+void Engine::ApplyGlobalIllumination(int level)
+{
+	// A screen-space ray march, not ray tracing: it bounces the colours already on screen along
+	// the depth buffer, which lights what the baked lightmaps cannot know about - a barrel in a
+	// doorway, the corner under a staircase. Two strengths because it multiplies the scene.
+	level = std::clamp(level, 0, 2);
+	consoleGlobalIllumination = level;
+	if (window && window->GetRenderDevice())
+	{
+		window->GetRenderDevice()->PackGI = level > 0;
+		window->GetRenderDevice()->GIStrength = level == 1 ? 0.35f : 0.75f;
+	}
+	packages->SetIniValue("user", "SurrealConsole", "GlobalIllumination", std::to_string(level));
+	LogMessage("Console menu: global illumination " + GILabel(level));
 }
 
 void Engine::ApplyDynamicLighting(bool enabled)
