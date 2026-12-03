@@ -884,10 +884,32 @@ and brightness, handed over in `SurfaceInfo::Ambient`) plus every light in the s
 now runs the light query for every level surface when the mode is on, not only for surfaces with a
 normal map.
 
-Known gap: no shadows. The bake shadow-tests every light (`Shadowmap`) at load; the live path has none,
-so light passes through walls and surfaces facing a light are lit evenly. The plan for the next stage
-is per-light shadow maps rendered once at load - the level is static, so a cube map per static light is
-a one-off cost - sampled with PCF inside this loop, with lights that move re-baked on the frame they
-move. Per-frame shadow maps for every light were ruled out: a point light is six depth passes and
-Unreal rooms carry ten to twenty lights in view, on a renderer already submitting a draw call per
-surface batch.
+Per-frame shadow maps for every light were ruled out: a point light is six depth passes and Unreal
+rooms carry ten to twenty lights in view, on a renderer already submitting a draw call per surface
+batch.
+
+## Per-light shadow cubes (1.1.20)
+
+`Engine::UpdateLevelShadows` runs at the top of `DrawScene`. On the first frame after a level change
+with live lighting on, it collects every light actor (brightness and radius above zero), sorts by
+brightness x radius^2, and for the top 32 calls `BeginShadowLight` / `AddShadowCaster` /
+`EndShadowLight`. `CollectShadowCasters` walks the BSP once per light, keeps the nodes whose
+`model->Bounds[RenderBound]` box is within the light radius, and submits each polygon's world points
+(from `model->Vertices`/`Points`, so movers are excluded).
+
+The renderer keeps 32 cubes of six 128x128 faces in one `R32_TYPELESS` array (12 MB), a depth view per
+slice, a comparison sampler, and a `Shadow.vert` that writes clip x/y from the face basis and
+`(axis - near) * far / (far - near)` as z with `w = axis`. Depth is therefore linear in the distance
+along the face axis, which is what the fragment shader recomputes for its comparison. Face selection
+is by dominant axis in both places, with the same basis table (`ShadowFaceDirection`/`Right`/`Up` in
+`D3D11RenderDevice.cpp`, inlined in `Scene.frag`); the tile orientation of a face only has to agree
+between the two, so the axis signs cannot desync the lookup.
+
+`DrawComplexSurface` sets `Shadow[i].x` to the light's first slice (`index * 6`) by matching light
+locations against the baked set. The fragment shader does four `SampleCmpLevelZero` taps at half-texel
+offsets with a depth bias that grows with distance, and multiplies the light's contribution by their
+average. Lights without a cube keep `Shadow.x = -1` and no lookup.
+
+A light that moves more than 8 units is re-baked in place (`BeginShadowLight(location, radius, index)`),
+one per frame, so a mover cannot stall a frame. The atlas is not rebuilt when the mode is switched off;
+turning it off just leaves the cubes alone.

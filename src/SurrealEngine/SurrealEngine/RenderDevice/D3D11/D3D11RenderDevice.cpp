@@ -2268,11 +2268,17 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 	info.packlights.Params = vec4((float)lightCount, PackRelief, 0.001f + 0.011f * PackRelief * PackRelief, PackPerPixel ? 1.0f : 0.0f);
 	// Live level lighting starts from the zone's ambient, exactly as the lightmap bake does.
 	info.packlights.Ambient = vec4(Surface.Ambient, 1.0f);
+	for (int i = 0; i < SurfaceInfo::MaxSurfaceLights; i++)
+		info.packlights.Shadow[i] = vec4(-1.0f);
 	for (int i = 0; i < lightCount; i++)
 	{
 		vec4 viewPos = SceneConstants.ObjectToView * vec4(Surface.LightLocations[i], 1.0f);
 		info.packlights.Position[i] = vec4(viewPos.x, viewPos.y, viewPos.z, Surface.LightInvRadiusSquared[i]);
 		info.packlights.Color[i] = vec4(Surface.LightColors[i], 1.0f);
+		// Live lighting reads that light's depth cube from the atlas, when it has one.
+		int shadowIndex = FindShadowLight(Surface.LightLocations[i]);
+		if (shadowIndex >= 0)
+			info.packlights.Shadow[i] = vec4((float)(shadowIndex * 6), 0.0f, 0.0f, 0.0f);
 	}
 	// Tessellation needs the surface's own UV rectangle: the displacement fades to zero at
 	// its edges, otherwise neighbouring surfaces would open cracks along every seam.
@@ -3377,6 +3383,14 @@ void D3D11RenderDevice::DrawEntry(const DrawBatchEntry& entry)
 	Context->UpdateSubresource(ScenePass.PackLightBuffer, 0, nullptr, &entry.PackLights, 0, 0);
 	ID3D11Buffer* packLightBuffers[1] = { ScenePass.PackLightBuffer.get() };
 	Context->PSSetConstantBuffers(1, 1, packLightBuffers);
+	// The shadow atlas is bound once for the frame, at the slots the scene shader reads.
+	if (PackDynamicLighting && ShadowAtlasView)
+	{
+		ID3D11ShaderResourceView* shadowView = ShadowAtlasView;
+		ID3D11SamplerState* shadowSampler = ShadowSampler;
+		Context->PSSetShaderResources(6, 1, &shadowView);
+		Context->PSSetSamplers(6, 1, &shadowSampler);
+	}
 	Context->PSSetShader(entry.Pipeline->PixelShader, nullptr, 0);
 
 	bool tessellating = entry.PackLights.Tess.x > 0.5f && entry.Heightmap && entry.Heightmap != nulltex &&
@@ -3424,6 +3438,230 @@ void D3D11RenderDevice::DrawEntry(const DrawBatchEntry& entry)
 			" uv " + std::to_string(entry.PackLights.UvBounds.x) + "," + std::to_string(entry.PackLights.UvBounds.y) +
 			" to " + std::to_string(entry.PackLights.UvBounds.z) + "," + std::to_string(entry.PackLights.UvBounds.w));
 	}
+}
+
+// Face basis shared with the shadow lookup in Scene.frag. Both sides pick a face by the dominant
+// axis of the direction to the light and then use that face's basis, so a direction always lands in
+// the same tile with the same orientation. Signs of the right/up axes do not matter for correctness
+// as long as this table and the shader's table agree.
+static const vec3 ShadowFaceDirection[6] = { vec3(1.0f, 0.0f, 0.0f), vec3(-1.0f, 0.0f, 0.0f), vec3(0.0f, 1.0f, 0.0f), vec3(0.0f, -1.0f, 0.0f), vec3(0.0f, 0.0f, 1.0f), vec3(0.0f, 0.0f, -1.0f) };
+static const vec3 ShadowFaceRightAxis[6] = { vec3(0.0f, 1.0f, 0.0f), vec3(0.0f, -1.0f, 0.0f), vec3(-1.0f, 0.0f, 0.0f), vec3(1.0f, 0.0f, 0.0f), vec3(1.0f, 0.0f, 0.0f), vec3(1.0f, 0.0f, 0.0f) };
+static const vec3 ShadowFaceUpAxis[6] = { vec3(0.0f, 0.0f, 1.0f), vec3(0.0f, 0.0f, 1.0f), vec3(0.0f, 0.0f, 1.0f), vec3(0.0f, 0.0f, 1.0f), vec3(0.0f, 1.0f, 0.0f), vec3(0.0f, -1.0f, 0.0f) };
+
+void D3D11RenderDevice::CreateShadowResources()
+{
+	if (ShadowAtlas)
+		return;
+
+	D3D11_TEXTURE2D_DESC desc = {};
+	desc.Width = ShadowFaceSize;
+	desc.Height = ShadowFaceSize;
+	desc.MipLevels = 1;
+	desc.ArraySize = MaxShadowLights * 6;
+	desc.Format = DXGI_FORMAT_R32_TYPELESS;
+	desc.SampleDesc.Count = 1;
+	desc.Usage = D3D11_USAGE_DEFAULT;
+	desc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+	HRESULT result = Device->CreateTexture2D(&desc, nullptr, ShadowAtlas.TypedInitPtr());
+	ThrowIfFailed(result, "CreateTexture2D(ShadowAtlas) failed");
+
+	D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
+	srvDesc.Format = DXGI_FORMAT_R32_FLOAT;
+	srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
+	srvDesc.Texture2DArray.MipLevels = 1;
+	srvDesc.Texture2DArray.ArraySize = MaxShadowLights * 6;
+	result = Device->CreateShaderResourceView(ShadowAtlas, &srvDesc, ShadowAtlasView.TypedInitPtr());
+	ThrowIfFailed(result, "CreateShaderResourceView(ShadowAtlas) failed");
+
+	for (int i = 0; i < MaxShadowLights * 6; i++)
+	{
+		D3D11_DEPTH_STENCIL_VIEW_DESC dsvDesc = {};
+		dsvDesc.Format = DXGI_FORMAT_D32_FLOAT;
+		dsvDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DARRAY;
+		dsvDesc.Texture2DArray.FirstArraySlice = i;
+		dsvDesc.Texture2DArray.ArraySize = 1;
+		result = Device->CreateDepthStencilView(ShadowAtlas, &dsvDesc, ShadowFaceViews[i].TypedInitPtr());
+		ThrowIfFailed(result, "CreateDepthStencilView(ShadowFace) failed");
+	}
+
+	D3D11_SAMPLER_DESC samplerDesc = {};
+	samplerDesc.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+	samplerDesc.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+	samplerDesc.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+	samplerDesc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+	samplerDesc.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
+	samplerDesc.MaxLOD = D3D11_FLOAT32_MAX;
+	result = Device->CreateSamplerState(&samplerDesc, ShadowSampler.TypedInitPtr());
+	ThrowIfFailed(result, "CreateSamplerState(Shadow) failed");
+
+	D3D11_INPUT_ELEMENT_DESC elements[1] =
+	{
+		{ "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 }
+	};
+	CreateVertexShader(ShadowVertexShader, "Shadow.vert", ShadowInputLayout, "Shadow.vert", std::vector<D3D11_INPUT_ELEMENT_DESC>(elements, elements + 1), "shaders/Shadow.vert", {});
+
+	D3D11_BUFFER_DESC bufferDesc = {};
+	bufferDesc.ByteWidth = sizeof(D3D11ShadowConstants);
+	bufferDesc.Usage = D3D11_USAGE_DEFAULT;
+	bufferDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	result = Device->CreateBuffer(&bufferDesc, nullptr, ShadowConstantBuffer.TypedInitPtr());
+	ThrowIfFailed(result, "CreateBuffer(ShadowConstants) failed");
+
+	D3D11_DEPTH_STENCIL_DESC depthDesc = {};
+	depthDesc.DepthEnable = TRUE;
+	depthDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+	depthDesc.DepthFunc = D3D11_COMPARISON_LESS;
+	depthDesc.StencilEnable = FALSE;
+	result = Device->CreateDepthStencilState(&depthDesc, ShadowDepthState.TypedInitPtr());
+	ThrowIfFailed(result, "CreateDepthStencilState(Shadow) failed");
+
+	D3D11_RASTERIZER_DESC rasterDesc = {};
+	rasterDesc.FillMode = D3D11_FILL_SOLID;
+	rasterDesc.CullMode = D3D11_CULL_NONE;
+	rasterDesc.DepthClipEnable = TRUE;
+	result = Device->CreateRasterizerState(&rasterDesc, ShadowRasterState.TypedInitPtr());
+	ThrowIfFailed(result, "CreateRasterizerState(Shadow) failed");
+}
+
+int D3D11RenderDevice::BeginShadowLight(const vec3& location, float radius, int index)
+{
+	if (radius < 8.0f)
+		radius = 8.0f;
+	CreateShadowResources();
+
+	if (index < 0)
+	{
+		if (ShadowLightCount >= MaxShadowLights)
+			return -1;
+		index = ShadowLightCount;
+	}
+
+	ShadowLightLocations[index] = location;
+	ShadowLightRadii[index] = radius;
+	ShadowLightValid[index] = true;
+	ShadowCasterPoints.clear();
+	ShadowLightBeingBaked = index;
+	return index;
+}
+
+void D3D11RenderDevice::AddShadowCaster(const vec3* points, int count)
+{
+	if (ShadowLightBeingBaked < 0 || count < 3)
+		return;
+
+	// Fan triangulation is all a depth pass needs: the polygon is convex and its winding is
+	// irrelevant because the shadow pass does not cull.
+	for (int i = 2; i < count; i++)
+	{
+		ShadowCasterPoints.push_back(points[0]);
+		ShadowCasterPoints.push_back(points[i - 1]);
+		ShadowCasterPoints.push_back(points[i]);
+	}
+}
+
+void D3D11RenderDevice::EndShadowLight()
+{
+	int index = ShadowLightBeingBaked;
+	ShadowLightBeingBaked = -1;
+	if (index < 0)
+		return;
+
+	RenderShadowFaces(index, ShadowLightLocations[index], ShadowLightRadii[index]);
+	ShadowCasterPoints.clear();
+
+	// A re-bake of an existing light does not add a slot.
+	if (index == ShadowLightCount)
+		ShadowLightCount++;
+}
+
+void D3D11RenderDevice::ClearShadowLights()
+{
+	ShadowLightCount = 0;
+	ShadowLightBeingBaked = -1;
+	ShadowCasterPoints.clear();
+	for (int i = 0; i < MaxShadowLights; i++)
+		ShadowLightValid[i] = false;
+}
+
+int D3D11RenderDevice::FindShadowLight(const vec3& location) const
+{
+	for (int i = 0; i < ShadowLightCount; i++)
+	{
+		if (!ShadowLightValid[i])
+			continue;
+		vec3 offset = ShadowLightLocations[i] - location;
+		if (dot(offset, offset) < 1.0f)
+			return i;
+	}
+	return -1;
+}
+
+void D3D11RenderDevice::RenderShadowFaces(int index, const vec3& location, float radius)
+{
+	size_t vertexCount = ShadowCasterPoints.size();
+	if (vertexCount == 0)
+		return;
+
+	UINT bytes = (UINT)(vertexCount * sizeof(vec3));
+	if (!ShadowVertexBuffer || ShadowVertexBufferSize < bytes)
+	{
+		ShadowVertexBuffer.reset();
+		D3D11_BUFFER_DESC bufferDesc = {};
+		bufferDesc.ByteWidth = bytes;
+		bufferDesc.Usage = D3D11_USAGE_DYNAMIC;
+		bufferDesc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+		bufferDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+		HRESULT result = Device->CreateBuffer(&bufferDesc, nullptr, ShadowVertexBuffer.TypedInitPtr());
+		ThrowIfFailed(result, "CreateBuffer(ShadowVertexBuffer) failed");
+		ShadowVertexBufferSize = bytes;
+	}
+
+	D3D11_MAPPED_SUBRESOURCE mapped = {};
+	HRESULT result = Context->Map(ShadowVertexBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
+	ThrowIfFailed(result, "Map(ShadowVertexBuffer) failed");
+	std::memcpy(mapped.pData, ShadowCasterPoints.data(), vertexCount * sizeof(vec3));
+	Context->Unmap(ShadowVertexBuffer, 0);
+
+	D3D11_VIEWPORT viewport = { 0.0f, 0.0f, (float)ShadowFaceSize, (float)ShadowFaceSize, 0.0f, 1.0f };
+	Context->RSSetViewports(1, &viewport);
+	Context->IASetInputLayout(ShadowInputLayout);
+	Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	UINT stride = sizeof(vec3);
+	UINT offset = 0;
+	ID3D11Buffer* vertexBuffer = ShadowVertexBuffer;
+	Context->IASetVertexBuffers(0, 1, &vertexBuffer, &stride, &offset);
+	Context->VSSetShader(ShadowVertexShader, nullptr, 0);
+	ID3D11Buffer* shadowBuffer = ShadowConstantBuffer;
+	Context->VSSetConstantBuffers(0, 1, &shadowBuffer);
+	Context->PSSetShader(nullptr, nullptr, 0);
+	Context->OMSetDepthStencilState(ShadowDepthState, 0);
+	Context->RSSetState(ShadowRasterState);
+	Context->OMSetBlendState(nullptr, nullptr, 0xffffffff);
+
+	for (int face = 0; face < 6; face++)
+	{
+		ID3D11DepthStencilView* dsv = ShadowFaceViews[index * 6 + face];
+		Context->OMSetRenderTargets(0, nullptr, dsv);
+		Context->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
+
+		D3D11ShadowConstants constants;
+		constants.Face = vec4(ShadowFaceDirection[face], 1.0f);
+		constants.Right = vec4(ShadowFaceRightAxis[face], radius);
+		constants.Up = vec4(ShadowFaceUpAxis[face], 0.0f);
+		constants.Origin = vec4(location, 1.0f);
+		Context->UpdateSubresource(ShadowConstantBuffer, 0, nullptr, &constants, 0, 0);
+
+		Context->Draw((UINT)vertexCount, 0);
+	}
+
+	// Put the pipeline back the way the frame expects to find it.
+	Context->OMSetRenderTargets(0, nullptr, nullptr);
+	Context->RSSetState(nullptr);
+	Context->OMSetDepthStencilState(nullptr, 0);
+	Context->OMSetBlendState(nullptr, nullptr, 0xffffffff);
+	Context->IASetInputLayout(ScenePass.InputLayout);
+	Context->VSSetShader(ScenePass.VertexShader, nullptr, 0);
+	Context->PSSetShader(ScenePass.PixelShader, nullptr, 0);
 }
 
 void D3D11RenderDevice::CreateVertexShader(ComPtr<ID3D11VertexShader>& outShader, const std::string& shaderName, ComPtr<ID3D11InputLayout>& outInputLayout, const std::string& inputLayoutName, const std::vector<D3D11_INPUT_ELEMENT_DESC>& elements, const std::string& filename, const std::vector<std::string> defines)

@@ -240,6 +240,9 @@ void Engine::Run()
 		device->PackHeightMaps = consoleSurfaceDetail;
 		device->PackPerPixel = consolePerPixel;
 		device->PackDynamicLighting = consoleDynamicLighting;
+	// Turning live lighting on needs the light depth cubes; turning it off leaves them alone so
+	// the next switch back is instant.
+	ShadowLevel = nullptr;
 		device->PackRelief = consoleRelief;
 	}
 
@@ -3344,6 +3347,114 @@ void Engine::ApplyReliefIntensity(float value)
 	// Whole percent in the ini: std::to_string on a float follows the C locale.
 	packages->SetIniValue("user", "SurrealConsole", "ReliefIntensity", std::to_string((int)(value * 100.0f + 0.5f)));
 	LogMessage("Console menu: relief intensity " + std::to_string((int)(value * 100.0f + 0.5f)) + "%");
+}
+
+void Engine::UpdateLevelShadows()
+{
+	RenderDevice* device = window ? window->GetRenderDevice() : nullptr;
+	if (!device || !device->PackDynamicLighting || !Level || !Level->Model)
+		return;
+
+	if (ShadowLevel != Level)
+	{
+		BakeLevelShadows(device);
+		return;
+	}
+
+	// A light that moved still has the cube it was baked with. Re-bake at most one light per
+	// frame, so a mover cannot stall the frame it appears in.
+	for (int i = 0; i < ShadowBakedLightCount; i++)
+	{
+		UActor* actor = ShadowLightActors[i];
+		if (!actor)
+			continue;
+
+		vec3 location = actor->Location();
+		vec3 offset = location - ShadowLightLocations[i];
+		if (dot(offset, offset) < 64.0f)
+			continue;
+
+		float radius = actor->WorldLightRadius();
+		ShadowLightLocations[i] = location;
+		if (device->BeginShadowLight(location, radius, i) < 0)
+			continue;
+		CollectShadowCasters(device, location, radius);
+		device->EndShadowLight();
+		break;
+	}
+}
+
+void Engine::BakeLevelShadows(RenderDevice* device)
+{
+	device->ClearShadowLights();
+	ShadowLevel = Level;
+	ShadowBakedLightCount = 0;
+
+	// Strongest lights first: the renderer keeps a fixed number of cubes, and the ones that
+	// matter are the lamps that actually light a room.
+	std::vector<std::pair<float, UActor*>> candidates;
+	candidates.reserve(Level->Actors.size());
+	for (UActor* actor : Level->Actors)
+	{
+		if (!actor || actor->LightType() == LT_None || actor->LightBrightness() == 0 || actor->LightRadius() == 0)
+			continue;
+		float radius = actor->WorldLightRadius();
+		candidates.push_back(std::make_pair((float)actor->LightBrightness() * radius * radius, actor));
+	}
+	std::sort(candidates.begin(), candidates.end(), [](const std::pair<float, UActor*>& a, const std::pair<float, UActor*>& b)
+	{
+		return a.first > b.first;
+	});
+
+	for (size_t i = 0; i < candidates.size() && ShadowBakedLightCount < 32; i++)
+	{
+		UActor* actor = candidates[i].second;
+		vec3 location = actor->Location();
+		float radius = actor->WorldLightRadius();
+		if (device->BeginShadowLight(location, radius) < 0)
+			break;
+		CollectShadowCasters(device, location, radius);
+		device->EndShadowLight();
+
+		ShadowLightActors[ShadowBakedLightCount] = actor;
+		ShadowLightLocations[ShadowBakedLightCount] = location;
+		ShadowBakedLightCount++;
+	}
+
+	LogMessage("Shadows: baked depth cubes for " + std::to_string(ShadowBakedLightCount) + " of " + std::to_string(candidates.size()) + " lights");
+}
+
+void Engine::CollectShadowCasters(RenderDevice* device, const vec3& location, float radius)
+{
+	// Every BSP node whose bounding box is within reach of the light contributes its polygon.
+	// Static geometry only: movers are left out, so something that moves leaves its shadow behind
+	// rather than dragging a stale cube around.
+	UModel* model = Level->Model;
+	float radiusSqr = radius * radius;
+	for (BspNode& node : model->Nodes)
+	{
+		if (node.RenderBound < 0 || node.VertPool < 0 || node.NumVertices < 3)
+			continue;
+
+		const BBox& bounds = model->Bounds[node.RenderBound];
+		vec3 closest(
+			location.x < bounds.min.x ? bounds.min.x : (location.x > bounds.max.x ? bounds.max.x : location.x),
+			location.y < bounds.min.y ? bounds.min.y : (location.y > bounds.max.y ? bounds.max.y : location.y),
+			location.z < bounds.min.z ? bounds.min.z : (location.z > bounds.max.z ? bounds.max.z : location.z));
+		vec3 offset = closest - location;
+		if (dot(offset, offset) > radiusSqr)
+			continue;
+
+		int numverts = node.NumVertices;
+		if (numverts > 64)
+			continue;
+
+		vec3 points[64];
+		const BspVert* verts = &model->Vertices[node.VertPool];
+		for (int j = 0; j < numverts; j++)
+			points[j] = model->Points[verts[j].Vertex];
+		device->AddShadowCaster(points, numverts);
+	}
 }
 
 void Engine::ApplyDynamicLighting(bool enabled)

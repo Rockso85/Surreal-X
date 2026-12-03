@@ -158,6 +158,10 @@ public:
 	void ApplyCrosshair(bool enabled);
 	void ApplySurfaceDetail(bool enabled);
 	void ApplyDynamicLighting(bool enabled);
+
+	// Live lighting shadows: bake one depth cube per level light (at level load and whenever a
+	// light moves). Cheap to call every frame; it only does work when something changed.
+	void UpdateLevelShadows();
 	void ApplyPerPixelLighting(bool enabled);
 	void ApplyReliefIntensity(float value);
 	void ApplyVibration(int intensity);
@@ -237,6 +241,14 @@ public:
 	bool consolePerPixel = true;
 	// Live level lighting instead of the baked lightmaps. Off by default.
 	bool consoleDynamicLighting = false;
+
+	// The level the shadow cubes were baked for, and which lights own them.
+	ULevel* ShadowLevel = nullptr;
+	UActor* ShadowLightActors[32] = {};
+	vec3 ShadowLightLocations[32] = {};
+	int ShadowBakedLightCount = 0;
+	void BakeLevelShadows(RenderDevice* device);
+	void CollectShadowCasters(RenderDevice* device, const vec3& location, float radius);
 	float consoleRelief = 0.5f;
 	// 0..10, 0 meaning off; firing, taking damage and landing scale by it.
 	int consoleVibration = 10;

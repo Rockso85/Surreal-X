@@ -8,7 +8,7 @@
   <Identity
       Name="Rockso85.SurrealX"
       Publisher="CN=SurrealUWPDev"
-      Version="1.1.19.0"
+      Version="1.1.20.0"
       ProcessorArchitecture="x64" />
 
   <Properties>

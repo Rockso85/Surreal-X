@@ -6,6 +6,40 @@
 
 std::string D3D11FileResource::readAllText(const std::string& filename)
 {
+	if (filename == "shaders/Shadow.vert")
+	{
+		return R"(
+			cbuffer ShadowParams : register(b0)
+			{
+				float4 ShadowFace;		// xyz = face direction, w = near plane
+				float4 ShadowRight;		// xyz = face right axis, w = far plane
+				float4 ShadowUp;		// xyz = face up axis
+				float4 ShadowOrigin;	// xyz = light position
+			};
+
+			struct Output
+			{
+				float4 pos : SV_Position;
+			};
+
+			Output main(float3 position : POSITION)
+			{
+				// Depth seen from one of the light's six 90 degree faces. Scene.frag rebuilds exactly
+				// these numbers from the direction to the light, so bake and lookup agree.
+				float3 toPoint = position - ShadowOrigin.xyz;
+				float axis = max(dot(toPoint, ShadowFace.xyz), 0.0001);
+				float x = dot(toPoint, ShadowRight.xyz);
+				float y = dot(toPoint, ShadowUp.xyz);
+				float nearZ = ShadowFace.w;
+				float farZ = ShadowRight.w;
+
+				Output output;
+				output.pos = float4(x, y, (axis - nearZ) * farZ / max(farZ - nearZ, 0.0001), axis);
+				return output;
+			}
+		)";
+	}
+
 	if (filename == "shaders/Scene.vert")
 	{
 		return R"(
@@ -90,6 +124,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float4 PackAmbient;
 					float4 PackLightPos[8];
 					float4 PackLightColor[8];
+					float4 PackShadow[8];
 					float4 UvBounds;
 					float4 TessParams;
 				}
@@ -171,6 +206,7 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 					float4 PackAmbient;
 					float4 PackLightPos[8];
 					float4 PackLightColor[8];
+					float4 PackShadow[8];
 					float4 UvBounds;
 					float4 TessParams;
 				}
@@ -285,7 +321,13 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float4 PackAmbient;		// rgb ambient, a scale glow
 				float4 PackLightPos[8];
 				float4 PackLightColor[8];
+				float4 PackShadow[8];	// x = first shadow slice of this light, negative when none
 			}
+
+			Texture2DArray<float> PackShadowMap : register(t6);
+			SamplerComparisonState PackShadowSampler : register(s6);
+
+			static const float2 ShadowOffsets[4] = { float2(-0.5, -0.5), float2(0.5, -0.5), float2(-0.5, 0.5), float2(0.5, 0.5) };
 
 			float4 darkClamp(float4 c)
 			{
@@ -490,7 +532,57 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 
 						float attenuation = lightFalloff(distSqr);
 						float3 lightDir = lightVector * rsqrt(max(lenSqr, 1e-6));
-						lit += PackLightColor[i].rgb * (attenuation * saturate(dot(viewNormal, lightDir)));
+						// Shadow lookup. The face and its basis are chosen the same way the depth pass
+						// chose them, so a direction always reads the tile it was written to.
+						float shadow = 1.0;
+						if (PackShadow[i].x >= 0.0)
+						{
+							float3 ad = abs(lightVector);
+							float3 faceDirection;
+							float3 faceRight;
+							float3 faceUp;
+							int face;
+							if (ad.x >= ad.y && ad.x >= ad.z)
+							{
+								bool positive = lightVector.x > 0.0;
+								face = positive ? 0 : 1;
+								faceDirection = float3(positive ? 1.0 : -1.0, 0.0, 0.0);
+								faceRight = float3(0.0, positive ? 1.0 : -1.0, 0.0);
+								faceUp = float3(0.0, 0.0, 1.0);
+							}
+							else if (ad.y >= ad.z)
+							{
+								bool positive = lightVector.y > 0.0;
+								face = positive ? 2 : 3;
+								faceDirection = float3(0.0, positive ? 1.0 : -1.0, 0.0);
+								faceRight = float3(positive ? -1.0 : 1.0, 0.0, 0.0);
+								faceUp = float3(0.0, 0.0, 1.0);
+							}
+							else
+							{
+								bool positive = lightVector.z > 0.0;
+								face = positive ? 4 : 5;
+								faceDirection = float3(0.0, 0.0, positive ? 1.0 : -1.0);
+								faceRight = float3(1.0, 0.0, 0.0);
+								faceUp = float3(0.0, positive ? 1.0 : -1.0, 0.0);
+							}
+
+							float farZ = max(1.0 / sqrt(max(PackLightPos[i].w, 1e-8)), 8.0);
+							float axis = max(dot(lightVector, faceDirection), 0.01);
+							float reference = saturate((axis - 1.0) * farZ / ((farZ - 1.0) * axis));
+							float2 uv = float2(0.5 + 0.5 * dot(lightVector, faceRight) / axis, 0.5 - 0.5 * dot(lightVector, faceUp) / axis);
+							float slice = PackShadow[i].x + (float)face;
+							float bias = 0.0015 + 0.0040 * (1.0 - saturate(axis / farZ));
+
+							float total = 0.0;
+							for (int tap = 0; tap < 4; tap++)
+							{
+								float2 offset = ShadowOffsets[tap] * (1.0 / 128.0);
+								total += PackShadowMap.SampleCmpLevelZero(PackShadowSampler, float3(uv + offset, slice), reference - bias);
+							}
+							shadow = total * 0.25;
+						}
+						lit += PackLightColor[i].rgb * (attenuation * saturate(dot(viewNormal, lightDir)) * shadow);
 					}
 					output.outColor.rgb *= saturate(lit) * oneXBlending;
 				}

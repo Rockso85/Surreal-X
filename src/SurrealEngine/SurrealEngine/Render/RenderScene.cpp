@@ -16,6 +16,9 @@ void RenderSubsystem::DrawScene()
 		return;
 
 	engine->Level->Light.BeginFrame();
+	// Bakes the level's light depth cubes the first time live lighting is used, then only
+	// re-bakes lights that moved.
+	engine->UpdateLevelShadows();
 	TextureFrameCounter++;
 
 	// Make sure all actors are at the right location in the BSP

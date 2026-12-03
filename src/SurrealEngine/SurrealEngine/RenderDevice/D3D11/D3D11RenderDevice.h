@@ -47,11 +47,12 @@ struct D3D11PackLightBlock
 	vec4 Ambient;		// rgb = ambient colour, a = scale glow (actor lighting)
 	vec4 Position[8];	// xyz = light position in view space, w = 1 / radius^2
 	vec4 Color[8];
+	vec4 Shadow[8];		// x = first shadow map slice of this light, negative when it casts none
 	vec4 UvBounds;		// xy = min diffuse UV of the surface, zw = max (tessellation edge fade)
 	vec4 Tess;			// x = tessellate this batch, y = max factor, z = height in world units, w = fade distance
 };
 
-// The per-surface texture mapping that turns a world position into every texture coordinate
+	// The per-surface texture mapping that turns a world position into every texture coordinate
 // the scene shader wants. Shared by the plain polygon path and the subdivided one.
 struct SurfaceVertexMapping
 {
@@ -431,6 +432,52 @@ private:
 	int CurrentSizeY = 0;
 
 	int StencilRef = 0;
+	// Depth cubes for live lighting shadows: six faces per light in one array texture. The bake
+	// and the shader select the face the same way (dominant axis, then the basis table), so they
+	// cannot disagree about which tile a direction lands in.
+	struct D3D11ShadowConstants
+	{
+		vec4 Face;		// xyz = face direction, w = near plane
+		vec4 Right;		// xyz = face right axis, w = far plane
+		vec4 Up;		// xyz = face up axis
+		vec4 Origin;	// xyz = light position
+	};
+
+	static const int MaxShadowLights = 32;
+	static const int ShadowFaceSize = 128;
+
+	vec3 ShadowLightLocations[MaxShadowLights] = {};
+	float ShadowLightRadii[MaxShadowLights] = {};
+	bool ShadowLightValid[MaxShadowLights] = {};
+	int ShadowLightCount = 0;
+	int ShadowLightBeingBaked = -1;
+	std::vector<vec3> ShadowCasterPoints;
+
+	ComPtr<ID3D11Texture2D> ShadowAtlas;
+	ComPtr<ID3D11ShaderResourceView> ShadowAtlasView;
+	ComPtr<ID3D11DepthStencilView> ShadowFaceViews[MaxShadowLights * 6];
+	ComPtr<ID3D11SamplerState> ShadowSampler;
+	ComPtr<ID3D11VertexShader> ShadowVertexShader;
+	ComPtr<ID3D11InputLayout> ShadowInputLayout;
+	ComPtr<ID3D11Buffer> ShadowConstantBuffer;
+	ComPtr<ID3D11Buffer> ShadowVertexBuffer;
+	UINT ShadowVertexBufferSize = 0;
+	ComPtr<ID3D11DepthStencilState> ShadowDepthState;
+	ComPtr<ID3D11RasterizerState> ShadowRasterState;
+
+	void CreateShadowResources();
+	void RenderShadowFaces(int index, const vec3& location, float radius);
+	int FindShadowLight(const vec3& location) const;
+
+public:
+	int BeginShadowLight(const vec3& location, float radius, int index = -1) override;
+	void AddShadowCaster(const vec3* points, int count) override;
+	void EndShadowLight() override;
+	void ClearShadowLights() override;
+	int ShadowLightTotal() const override { return ShadowLightCount; }
+
+private:
+
 };
 
 inline void ThrowIfFailed(HRESULT result, const char* msg) { if (FAILED(result)) throw std::runtime_error(msg); }

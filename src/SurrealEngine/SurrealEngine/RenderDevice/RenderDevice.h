@@ -191,6 +191,15 @@ public:
 	bool PackHeightMaps = true;
 	bool PackPerPixel = true;		// shade bump maps from the level's lights
 	bool PackDynamicLighting = false;	// light level geometry live instead of from the lightmap
+
+	// Shadows for live lighting. The engine hands over each light and the level polygons around
+	// it; the device renders that light's depth cube once, and again when the light moves.
+	// index < 0 adds a new light, index >= 0 re-bakes an existing one in place.
+	virtual int BeginShadowLight(const vec3& location, float radius, int index = -1) { return -1; }
+	virtual void AddShadowCaster(const vec3* points, int count) { }
+	virtual void EndShadowLight() { }
+	virtual void ClearShadowLights() { }
+	virtual int ShadowLightTotal() const { return 0; }
 	float PackRelief = 0.5f;		// 0..1, scales the parallax depth
 	bool PackTessellation = false;
 	// Tessellation is implemented (hull/domain shaders in Scene.tesc/tese) but the console row is

@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.1.19 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.1.20 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
@@ -35,7 +35,7 @@ of retail Store distribution — this is a Developer Mode homebrew package.
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.19.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.20.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -125,16 +125,21 @@ zone's ambient and up to eight lights gathered per surface from the engine's lig
 lights and the same falloff the bake uses, so the brightness matches. The point is that the lighting
 is live: a light that changes during play changes the walls with it.
 
-What Dynamic does **not** have yet is shadows. The bake shadow-tests each light against the level;
-the live path has no shadow lookup, so a light shines through walls and every surface facing it is
-lit evenly. That is the next piece of work: per-light shadow maps rendered once at load (the level is
-static), sampled in this same loop, with lights that move re-baked when they move. All lights will
-cast shadows that way; re-rendering shadow maps for every light every frame is not affordable at this
-renderer's draw-call rate.
+Dynamic also gives every light a shadow. When the mode is first used on a level, the strongest 32
+lights each get a depth cube, rendered once: six 128x128 faces per light in one texture array, drawn
+from the level's BSP polygons that fall within that light's radius. The light loop samples it with a
+four-tap PCF comparison, so light no longer passes through walls and corners go dark. A light that
+moves has its cube re-rendered from its new position, one light per frame at most.
+
+The bake is a load-time hitch of a moment on the first frame of a level, and it costs about 12 MB of
+texture memory. Only static geometry casts: things that move do not, so their shadows stay where the
+bake left them. Lights beyond the first 32 (by brightness times radius squared) keep their light but
+cast no shadow, and directional sky lighting is not involved at all - Unreal Gold's lights are point
+lights.
 
 Cost of Dynamic: the light query runs for every visible level surface instead of only pack surfaces,
-and the fragment shader runs up to eight lights per pixel where it used one lightmap sample. Expect a
-measurable frame-rate cost even before shadows.
+the fragment shader runs up to eight lights per pixel with a shadow lookup each, where the baked path
+used one lightmap sample. Expect a measurable frame-rate cost; Baked remains the default.
 
 ## Building from source
 
