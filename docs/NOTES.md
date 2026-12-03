@@ -1372,3 +1372,30 @@ Correct form, and the one now in the shader:
 Worth remembering: every earlier attempt at this pass was tuned against a wrong position. Radius,
 thickness, noise and blur were all being judged on garbage geometry, so those numbers may need
 revisiting now that the reconstruction is right.
+
+## Grain is what a randomised gather with a bad divisor looks like (1.1.49)
+
+With the projection fixed the term was still grain over a broad bluish wash, and the screenshots of
+Off, Low and Full made the two causes obvious:
+
+- `gi = indirect / weight` divided by the *sum of the hit attenuations*, not by a constant. A pixel
+  whose eight rays all landed on distant wall has a tiny denominator, so its colour was multiplied
+  by ten or twenty while its neighbour was not: bright speckle, and a haze, because a broad lift was
+  being added everywhere regardless of what was actually nearby.
+- Eight rays with a per-pixel rotated direction give eight different colours per pixel. Even with
+  the noise fixed per pixel, that is a texture, not lighting.
+
+The gather is no longer a ray march. It samples a golden angle spiral of sixteen offsets on a disc
+of screen texels, converts each to a view position, keeps it only if it is within 128 view units and
+on the facing side of the surface, and weights it by the cosine between the surface normal and the
+direction to the sample, times the square of the distance falloff. The total is divided by exactly
+the weight it accumulated, and multiplied by a confidence term so a pixel with one grazing sample
+fades out instead of being scaled up to full brightness.
+
+There is no randomness anywhere in the pass now, so neighbouring pixels sample nearly the same
+surfaces and the result varies smoothly. Strengths dropped to a quarter and a half, because the
+previous numbers were chosen against a term that was being amplified.
+
+This is a bounce approximation, not a ray traced one: it will not produce light travelling around a
+corner it cannot see, and it is still screen anchored. It is, however, stable, which is what a
+lighting term has to be before it can be judged.

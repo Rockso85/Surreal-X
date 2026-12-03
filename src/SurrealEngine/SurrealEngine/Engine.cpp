@@ -250,7 +250,7 @@ void Engine::Run()
 		device->PackDynamicLighting = consoleDynamicLighting;
 		device->PackShadows = consoleShadows;
 		device->PackGI = consoleGlobalIllumination > 0;
-		device->GIStrength = consoleGlobalIllumination == 1 ? 0.5f : 1.0f;
+		device->GIStrength = consoleGlobalIllumination == 1 ? 0.25f : 0.5f;
 		// Needs a readable depth buffer, which means single sampled scene buffers.
 		device->SetGlobalIlluminationEnabled(consoleGlobalIllumination > 0);
 	// Turning live lighting on needs the light depth cubes; turning it off leaves them alone so
@@ -3518,7 +3518,7 @@ void Engine::ApplyGlobalIllumination(int level)
 	if (window && window->GetRenderDevice())
 	{
 		window->GetRenderDevice()->PackGI = level > 0;
-		window->GetRenderDevice()->GIStrength = level == 1 ? 0.5f : 1.0f;
+		window->GetRenderDevice()->GIStrength = level == 1 ? 0.25f : 0.5f;
 		// The depth buffer is only readable single sampled, so the two switch together.
 		window->GetRenderDevice()->SetGlobalIlluminationEnabled(level > 0);
 	}

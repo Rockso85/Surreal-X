@@ -786,61 +786,59 @@ std::string D3D11FileResource::readAllText(const std::string& filename)
 				float3 tangent = normalize(abs(n.z) < 0.9 ? cross(n, float3(0.0, 0.0, 1.0)) : cross(n, float3(1.0, 0.0, 0.0)));
 				float3 bitangent = cross(n, tangent);
 
+				// Sample the nearby lit surfaces directly instead of marching random rays. Random
+				// directions are what made this grain: eight rays give eight different colours per
+				// pixel, and dividing by the sum of their attenuations amplified whichever pixels
+				// happened to hit a distant wall. A fixed set of disc offsets has no randomness at
+				// all, so neighbouring pixels sample almost the same surfaces and the result varies
+				// smoothly - which is all a bounce term needs to be.
 				float radius = max(GIParams.y, 1.0);
-				int steps = (int)max(GIParams.z, 1.0);
-				// Thickness is how much of a depth step still counts as the same surface, and it is
-				// tied to the step length: a hit test narrower than one step lets the march pass
-				// straight through thin geometry, which reads as artefacts that follow the camera.
-				float stepLength = radius / (float)steps;
-				float thickness = max(stepLength * 1.5, 2.0);
+				float discPixels = max(GIParams.z, 1.0);
 
 				float3 indirect = float3(0.0, 0.0, 0.0);
-				float weight = 0.0;
+				float weightSum = 0.0;
 
-				const int directions = 8;
-				for (int i = 0; i < directions; i++)
+				const int samples = 16;
+				for (int i = 0; i < samples; i++)
 				{
-					float a = (i + hash(uv * Screen.xy)) * (6.2831853 / directions);
-					float r = sqrt(hash(uv.yx * Screen.xy + 41.0));
-					float3 dir = normalize(tangent * (r * cos(a)) + bitangent * (r * sin(a)) + n * sqrt(max(1.0 - r * r, 0.0)));
+					// Golden angle spiral: even coverage of the disc, and identical for every pixel.
+					float angle = (float)i * 2.39996323;
+					float ring = sqrt(((float)i + 0.5) / (float)samples);
+					float2 suv = uv + float2(cos(angle), sin(angle)) * (ring * discPixels * texel);
 
-					for (int step = 1; step <= steps; step++)
-					{
-						float dist = radius * (float)step / (float)steps;
-						float3 p = pos + dir * dist;
-						float4 clip = mul(ViewToClip, float4(p, 1.0));
-						if (clip.w <= 0.0)
-							break;
+					if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0)
+						continue;
 
-						float2 huv = float2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
-						if (huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0)
-							break;
+					float sd = sampleDepth(suv);
+					if (sd >= 0.9999)
+						continue;
 
-						float hd = sampleDepth(huv);
-						if (hd >= 0.9999)
-							continue;
+					float3 sp = viewPosFromDepth(suv, sd);
+					float3 delta = sp - pos;
+					float dist = length(delta);
+					if (dist < 1.0 || dist > radius)
+						continue;
 
-						float3 hp = viewPosFromDepth(huv, hd);
-						float difference = hp.z - p.z;
-						if (difference > 0.0 && difference < thickness)
-						{
-							// A surface in front of the ray, close enough to be what it would hit.
-							float atten = saturate(1.0 - dist / radius);
-							// Colour arrives after the engine's own tonemapping, so a single bright
-							// texel would otherwise wash the whole gather out.
-							indirect += min(tex.SampleLevel(samplerTex, huv, 0).rgb, float3(1.0, 1.0, 1.0)) * atten;
-							weight += atten;
-							break;
-						}
+					// Cosine of the angle between the surface normal and the direction of the sample:
+					// a surface facing away from us contributes nothing, the same way a wall cannot
+					// light the back of a crate.
+					float cosine = saturate(dot(n, delta / dist));
+					if (cosine <= 0.0)
+						continue;
 
-						// The ray is behind solid geometry: it can no longer hit anything.
-						if (difference < -thickness)
-							break;
-					}
+					float falloff = 1.0 - dist / radius;
+					float w = cosine * falloff * falloff;
+					indirect += min(tex.SampleLevel(samplerTex, suv, 0).rgb, float3(1.0, 1.0, 1.0)) * w;
+					weightSum += w;
 				}
 
-				float3 gi = weight > 0.0 ? indirect / max(weight, 1e-4) : float3(0.0, 0.0, 0.0);
-				output.outColor = float4(min(gi, float3(1.0, 1.0, 1.0)), 1.0);
+				// Divide by the weight actually accumulated, in the same units it was accumulated.
+				// Dividing by a small accumulated weight is how a pixel with one grazing sample came
+				// out as bright as a pixel with sixteen - the speckle. Confidence fades the term out
+				// instead of scaling it up.
+				float3 gi = weightSum > 0.0 ? indirect / weightSum : float3(0.0, 0.0, 0.0);
+				gi *= saturate(weightSum * 6.0);
+				output.outColor = float4(saturate(gi), 1.0);
 				return output;
 			}
 		)";

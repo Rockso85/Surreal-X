@@ -1655,9 +1655,10 @@ void D3D11RenderDevice::RunGIPass()
 	D3D11GIPushConstants pushconstants = {};
 	pushconstants.ViewToClip = CurrentFrame->Projection;
 	pushconstants.ProjParams = vec4(1.0f, 32768.0f, RProjZ, Aspect);
-	// 96 Unreal units over 16 steps is a six unit stride, which is also the hit thickness. The march
-	// has to be dense enough that it cannot jump through geometry.
-	pushconstants.GIParams = vec4(GIStrength, 96.0f, 16.0f, (float)GIFrameCounter);
+	// y = how far a sample may be in view units, z = the disc it is drawn from in screen texels.
+	// The disc is a fifth of the width, which gathers the walls and floor around a corner
+	// without reaching across the room.
+	pushconstants.GIParams = vec4(GIStrength, 128.0f, 96.0f, (float)GIFrameCounter);
 	pushconstants.Screen = vec4((float)SceneBuffers.GIBufferSizeX, (float)SceneBuffers.GIBufferSizeY,
 		(float)SceneBuffers.Width, (float)SceneBuffers.Height);
 	GIFrameCounter++;
