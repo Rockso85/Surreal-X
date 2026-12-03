@@ -1814,3 +1814,16 @@ scale back to 1.0 for its own text and restores it after, so it is the one thing
 
 Two knobs, both in RenderDevice: WorldDim for geometry, CanvasDim for the canvas. The engine sets
 both when the overlay opens and clears both when it closes.
+
+## The menu gets its own typeface (1.1.78)
+
+FutureSpace is now the overlay's font. The .ttf is embedded in the executable (21 KB) and read by
+the widget library's portable TrueType reader, so the console needs no font file on the device and
+no OS font support. Glyphs are rasterised once per pixel height into a P8 atlas: the palette index
+is the coverage value, and the palette carries that same value as alpha, so PF_Highlighted blends
+the edges softly and one atlas serves white, yellow and grey text.
+
+Sizes are in canvas units, so the HUD scale setting still works: header 23, rows 18, hint 11. The
+header is deliberately a step above the rows. Row height went from 26 to 30 to fit the larger type.
+Unreal's small font remains the fallback if the face ever fails to load, so the menu cannot become
+unreadable.

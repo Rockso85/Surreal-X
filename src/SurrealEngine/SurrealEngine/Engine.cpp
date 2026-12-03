@@ -12,6 +12,7 @@ extern "C" void SurrealStageLog(const char* msg);
 #include "Utils/SHA1Sum.h"
 #include <chrono>
 #include "Render/RenderSubsystem.h"
+#include "UI/ConsoleOverlay/MenuFont.h"
 #include "Package/PackageManager.h"
 #include "Package/ObjectStream.h"
 #include "Packages/Core/UClass.h"
@@ -3151,11 +3152,25 @@ void Engine::DrawConsoleMenuOverlay(RenderSubsystem& render)
 		render.Device->CanvasDim = 1.0f;
 	}
 
-	auto text = [&](const std::string& s, const vec4& color, float x, float y)
+	// The menu has its own typeface; Unreal's small font stays as the fallback so a face that will
+	// not load cannot make the menu unreadable.
+	const bool truetype = MenuFont::Available();
+
+	auto text = [&](const std::string& s, const vec4& color, float x, float y, float size)
 	{
+		if (truetype)
+		{
+			MenuFont::Draw(render, s, x, y, size, color);
+			return;
+		}
 		float curX = x, curY = y, curXL = 0.0f, curYL = 0.0f;
 		render.DrawText(font, color, 0.0f, 0.0f, curX, curY, curXL, curYL, false, s, PF_NoSmooth | PF_Masked, false);
 	};
+
+	// The header sits a step above the rows, as asked; the hint is the smallest line.
+	const float titleSize = 23.0f;
+	const float rowSize = 18.0f;
+	const float hintSize = 11.0f;
 
 	// There is no widget layer to draw a panel, so every line is shadowed: the scene
 	// behind it is bright and plain text would disappear into it.
@@ -3163,7 +3178,7 @@ void Engine::DrawConsoleMenuOverlay(RenderSubsystem& render)
 	// menu that fits at 1.0x runs off the bottom at 2.0x. Everything below is laid out from
 	// that space and the list scrolls instead of leaving the screen.
 	const float spaceY = viewport ? viewport->ViewportHeight() / render.GetUICanvasScale() : 0.0f;
-	const float rowHeight = 26.0f;
+	const float rowHeight = 30.0f;
 	float y = std::min(200.0f, spaceY * 0.25f);
 	std::string title = "SURREAL X";
 	if (consoleOverlayPage == ConsoleOverlayPage::Difficulty) title += " - NEW GAME";
@@ -3171,9 +3186,9 @@ void Engine::DrawConsoleMenuOverlay(RenderSubsystem& render)
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save) title += " - SAVE GAME";
 	else if (consoleOverlayPage == ConsoleOverlayPage::Load) title += " - LOAD GAME";
 	else if (consoleOverlayPage == ConsoleOverlayPage::Confirm) title += " - PLEASE CONFIRM";
-	text(title, vec4(0.0f, 0.0f, 0.0f, 1.0f), 82.0f, y + 2.0f);
-	text(title, vec4(1.0f), 80.0f, y);
-	y += 40.0f;
+	text(title, vec4(0.0f, 0.0f, 0.0f, 1.0f), 82.0f, y + 2.0f, titleSize);
+	text(title, vec4(1.0f), 80.0f, y, titleSize);
+	y += 44.0f;
 
 	const float hintY = spaceY - 48.0f;
 	const int count = (int)consoleOverlayItems.size();
@@ -3195,8 +3210,8 @@ void Engine::DrawConsoleMenuOverlay(RenderSubsystem& render)
 		const bool selected = i == consoleOverlayIndex;
 		const std::string label = (selected ? "> " : "  ") + consoleOverlayItems[i];
 		const vec4 color = selected ? vec4(1.0f, 0.85f, 0.2f, 1.0f) : vec4(1.0f);
-		text(label, vec4(0.0f, 0.0f, 0.0f, 1.0f), 82.0f, y + 2.0f);
-		text(label, color, 80.0f, y);
+		text(label, vec4(0.0f, 0.0f, 0.0f, 1.0f), 82.0f, y + 2.0f, rowSize);
+		text(label, color, 80.0f, y, rowSize);
 		y += rowHeight;
 	}
 
@@ -3213,8 +3228,8 @@ void Engine::DrawConsoleMenuOverlay(RenderSubsystem& render)
 	// Say that the list continues, so a scrolled view is not mistaken for the whole page.
 	if (last - first < count)
 		hint += "   " + std::to_string(first + 1) + "-" + std::to_string(last) + " of " + std::to_string(count);
-	text(hint, vec4(0.0f, 0.0f, 0.0f, 1.0f), 82.0f, hintY + 2.0f);
-	text(hint, vec4(0.75f, 0.75f, 0.75f, 1.0f), 80.0f, hintY);
+	text(hint, vec4(0.0f, 0.0f, 0.0f, 1.0f), 82.0f, hintY + 2.0f, hintSize);
+	text(hint, vec4(0.75f, 0.75f, 0.75f, 1.0f), 80.0f, hintY, hintSize);
 
 	if (render.Device)
 		render.Device->CanvasDim = savedCanvasDim;

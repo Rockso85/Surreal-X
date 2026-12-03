@@ -39,6 +39,7 @@ set(SURREALCOMMON_SOURCES
 	SurrealEngine/DebuggerApp.cpp
 	SurrealEngine/DebuggerApp.h
 	SurrealEngine/Engine.cpp
+	SurrealEngine/UI/ConsoleOverlay/MenuFont.cpp
 	SurrealEngine/Engine.h
 	SurrealEngine/GameFolder.cpp
 	SurrealEngine/GameFolder.h
