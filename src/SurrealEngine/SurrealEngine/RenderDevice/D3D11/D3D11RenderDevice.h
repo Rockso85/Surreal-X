@@ -51,6 +51,17 @@ struct D3D11PackLightBlock
 	vec4 Tess;			// x = tessellate this batch, y = max factor, z = height in world units, w = fade distance
 };
 
+// The per-surface texture mapping that turns a world position into every texture coordinate
+// the scene shader wants. Shared by the plain polygon path and the subdivided one.
+struct SurfaceVertexMapping
+{
+	vec3 XAxis, YAxis;
+	float UPan = 0.0f, VPan = 0.0f, UMult = 0.0f, VMult = 0.0f;
+	float LMUPan = 0.0f, LMVPan = 0.0f, LMUMult = 0.0f, LMVMult = 0.0f;
+	float MacroUPan = 0.0f, MacroVPan = 0.0f, MacroUMult = 0.0f, MacroVMult = 0.0f;
+	float DetailUPan = 0.0f, DetailVPan = 0.0f, DetailUMult = 0.0f, DetailVMult = 0.0f;
+};
+
 struct D3D11PresentPushConstants
 {
 	float Contrast;
@@ -216,6 +227,13 @@ public:
 	std::vector<DrawBatchEntry> QueuedBatches;
 	bool ActorLightsValid = false;
 	bool TessellationLogged = false;
+	// CPU geometry relief, per frame: how many vertices it generated, on how many surfaces,
+	// and how many surfaces fell back to their plain polygon.
+	bool SubdivisionLogged = false;
+	bool SubdivisionUnsupportedLogged = false;
+	int SubdivisionVertices = 0;
+	int SubdivisionSurfaces = 0;
+	int SubdivisionSkipped = 0;
 	D3D11PackLightBlock ActorPackLights;
 	D3D11CachedTexture* nulltex = nullptr;
 
@@ -278,10 +296,12 @@ private:
 		D3D11CachedTexture* fogmap;
 		D3D11CachedTexture* bumpmap;
 		D3D11CachedTexture* heightmap;
+		UTexture* heighttex = nullptr;	// the pack height map's decoded mip, for CPU subdivision
 		D3D11PackLightBlock packlights;
 		vec4* editorcolor;
 	};
 	void DrawComplexSurfaceFaces(const ComplexSurfaceInfo& info);
+	bool DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& info, const SurfaceVertexMapping& mapping, uint32_t flags, const vec4& color);
 	D3D11CachedTexture* GetPackTexture(TextureInfo* base, bool bump);
 
 	void ReleaseSwapChainResources();

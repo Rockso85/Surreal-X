@@ -1721,6 +1721,11 @@ void D3D11RenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenClea
 	FlashScale = InFlashScale;
 	FlashFog = InFlashFog;
 
+	// Geometry relief spends a bounded number of vertices per frame; every frame starts clean.
+	SubdivisionVertices = 0;
+	SubdivisionSurfaces = 0;
+	SubdivisionSkipped = 0;
+
 	FLOAT color[4] = { ScreenClear.x, ScreenClear.y, ScreenClear.z, ScreenClear.w };
 	FLOAT zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	ID3D11RenderTargetView* views[2] = { SceneBuffers.ColorBufferView, SceneBuffers.HitBufferView };
@@ -2068,6 +2073,150 @@ D3D11CachedTexture* D3D11RenderDevice::GetPackTexture(TextureInfo* base, bool bu
 	return Textures->GetTexture(&info, false);
 }
 
+// ---------------------------------------------------------------------------
+// CPU geometry relief
+//
+// A BSP surface arrives as a convex polygon with a handful of vertices, so the
+// pack's height map only shows through the pixel shader's offset mapping. To
+// give the relief real geometry the polygon is subdivided here, before its
+// vertices go into the ring buffer, and every new vertex is pushed along the
+// surface normal by the height sampled from the pack's own mip.
+//
+// This is deliberately not the hull/domain path of 1.1.7-1.1.12: that drew
+// nothing at all on the console. Nothing here adds a pipeline stage, so the
+// scene pass submits the same triangles it always did, just more of them.
+// ---------------------------------------------------------------------------
+
+namespace
+{
+	// One channel of a 4x4 block: two 8-bit endpoints and sixteen 3-bit indices. This is the
+	// layout BC4 uses for its single channel and BC3 for its alpha.
+	float DecodeAlphaTexel(const uint8_t* block, int px, int py)
+	{
+		int a0 = block[0];
+		int a1 = block[1];
+		uint64_t bits = 0;
+		for (int i = 0; i < 6; i++)
+			bits |= (uint64_t)block[2 + i] << (8 * i);
+
+		int code = (int)((bits >> (3 * (py * 4 + px))) & 7);
+		float v0 = a0 / 255.0f;
+		float v1 = a1 / 255.0f;
+		if (code == 0) return v0;
+		if (code == 1) return v1;
+		if (a0 > a1)
+			return ((7 - code) * v0 + (code - 1) * v1) / 7.0f;
+		if (code == 6) return 0.0f;
+		if (code == 7) return 1.0f;
+		return ((5 - code) * v0 + (code - 1) * v1) / 5.0f;
+	}
+
+	// Bilinear lookups into a pack height map, in the same 0..1 range the pixel shader gets
+	// from texHeight. Only the formats these packs ship heights in are decoded; anything else
+	// leaves the surface flat instead of guessing at the data.
+	struct PackHeightSampler
+	{
+		const uint8_t* Data = nullptr;
+		size_t Size = 0;
+		int Width = 0;
+		int Height = 0;
+		int BlockBytes = 0;		// 0 = four bytes per texel (BGRA8)
+		int ChannelOffset = 0;
+
+		bool Valid() const { return Data && Width > 0 && Height > 0; }
+
+		float Texel(int x, int y) const
+		{
+			if (x < 0) x = 0; else if (x >= Width) x = Width - 1;
+			if (y < 0) y = 0; else if (y >= Height) y = Height - 1;
+			if (BlockBytes == 0)
+				return Data[((size_t)y * Width + x) * 4 + 2] / 255.0f;
+
+			size_t blocksWide = (size_t)((Width + 3) / 4);
+			size_t offset = ((size_t)(y / 4) * blocksWide + (size_t)(x / 4)) * (size_t)BlockBytes + (size_t)ChannelOffset;
+			if (offset + 8 > Size)
+				return 0.0f;
+			return DecodeAlphaTexel(Data + offset, x & 3, y & 3);
+		}
+
+		float Sample(float u, float v) const
+		{
+			// Wrapped the way the sampler wraps, so a wall that tiles its texture tiles its
+			// height as well instead of smearing one column of the map across the surface.
+			float x = (u - std::floor(u)) * Width - 0.5f;
+			float y = (v - std::floor(v)) * Height - 0.5f;
+			int x0 = (int)std::floor(x);
+			int y0 = (int)std::floor(y);
+			float fx = x - x0;
+			float fy = y - y0;
+			float h00 = Texel(x0, y0);
+			float h10 = Texel(x0 + 1, y0);
+			float h01 = Texel(x0, y0 + 1);
+			float h11 = Texel(x0 + 1, y0 + 1);
+			return (h00 * (1.0f - fx) + h10 * fx) * (1.0f - fy) + (h01 * (1.0f - fx) + h11 * fx) * fy;
+		}
+	};
+
+	bool GetPackHeightSampler(const UTexture* tex, PackHeightSampler& sampler)
+	{
+		if (!tex || tex->HeightMipmaps.empty())
+			return false;
+
+		const UnrealMipmap& mip = tex->HeightMipmaps[0];
+		if (mip.Data.empty())
+			return false;
+
+		sampler.Data = mip.Data.data();
+		sampler.Size = (size_t)mip.Data.size();
+		sampler.Width = mip.Width;
+		sampler.Height = mip.Height;
+		switch (tex->HeightFormat)
+		{
+		case TextureFormat::BC4: sampler.BlockBytes = 8; sampler.ChannelOffset = 0; break;
+		case TextureFormat::BC5: sampler.BlockBytes = 16; sampler.ChannelOffset = 0; break;
+		case TextureFormat::BC3: sampler.BlockBytes = 16; sampler.ChannelOffset = 8; break;
+		case TextureFormat::BGRA8: sampler.BlockBytes = 0; sampler.ChannelOffset = 0; break;
+		default: return false;
+		}
+		return sampler.Valid();
+	}
+
+	const char* PackFormatName(TextureFormat format)
+	{
+		switch (format)
+		{
+		case TextureFormat::BC1: return "BC1";
+		case TextureFormat::BC2: return "BC2";
+		case TextureFormat::BC3: return "BC3";
+		case TextureFormat::BC4: return "BC4";
+		case TextureFormat::BC5: return "BC5";
+		case TextureFormat::BC7: return "BC7";
+		case TextureFormat::BGRA8: return "BGRA8";
+		default: return "an unknown format";
+		}
+	}
+
+	void WriteSurfaceVertex(D3D11SceneVertex* vptr, const vec3& point, const SurfaceVertexMapping& mapping, uint32_t flags, const vec4& color)
+	{
+		float u = dot(mapping.XAxis, point);
+		float v = dot(mapping.YAxis, point);
+
+		vptr->Flags = flags;
+		vptr->Position.x = point.x;
+		vptr->Position.y = point.y;
+		vptr->Position.z = point.z;
+		vptr->TexCoord.s = (u - mapping.UPan) * mapping.UMult;
+		vptr->TexCoord.t = (v - mapping.VPan) * mapping.VMult;
+		vptr->TexCoord2.s = (u - mapping.LMUPan) * mapping.LMUMult;
+		vptr->TexCoord2.t = (v - mapping.LMVPan) * mapping.LMVMult;
+		vptr->TexCoord3.s = (u - mapping.MacroUPan) * mapping.MacroUMult;
+		vptr->TexCoord3.t = (v - mapping.MacroVPan) * mapping.MacroVMult;
+		vptr->TexCoord4.s = (u - mapping.DetailUPan) * mapping.DetailUMult;
+		vptr->TexCoord4.t = (v - mapping.DetailVPan) * mapping.DetailVMult;
+		vptr->Color = color;
+	}
+}
+
 void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& Facet)
 {
 	uint32_t PolyFlags = ApplyPrecedenceRules(Surface.PolyFlags);
@@ -2082,6 +2231,8 @@ void D3D11RenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& F
 		Textures->GetTexture(Surface.FogMap, false) : nulltex;
 	info.bumpmap = GetPackTexture(Surface.Texture, true);
 	info.heightmap = GetPackTexture(Surface.Texture, false);
+	// The CPU subdivision samples the same map from its decoded mip.
+	info.heighttex = Surface.Texture ? Surface.Texture->Texture : nullptr;
 
 	// Lights arrive in world space and are shaded in view space, where the shader already
 	// builds its normal frame from screen space derivatives.
@@ -2149,30 +2300,39 @@ void D3D11RenderDevice::DrawComplexSurfaceFaces(const ComplexSurfaceInfo& info)
 	if (info.bumpmap != nulltex) flags |= 128;
 	if (info.heightmap != nulltex) flags |= 256;
 
-	vec3 xaxis = info.facet->MapCoords.XAxis;
-	vec3 yaxis = info.facet->MapCoords.YAxis;
-	float UDot = dot(xaxis, info.facet->MapCoords.Origin);
-	float VDot = dot(yaxis, info.facet->MapCoords.Origin);
+	SurfaceVertexMapping mapping;
+	mapping.XAxis = info.facet->MapCoords.XAxis;
+	mapping.YAxis = info.facet->MapCoords.YAxis;
 
-	float UPan = UDot + info.tex->PanX;
-	float VPan = VDot + info.tex->PanY;
-	float LMUPan = UDot + info.lightmap->PanX - 0.5f * info.lightmap->UScale;
-	float LMVPan = VDot + info.lightmap->PanY - 0.5f * info.lightmap->VScale;
-	float MacroUPan = UDot + info.macrotex->PanX;
-	float MacroVPan = VDot + info.macrotex->PanY;
-	float DetailUPan = UDot + (info.fogmap == nulltex ? info.detailtex->PanX : info.fogmap->PanX - 0.5f * info.fogmap->UScale);
-	float DetailVPan = VDot + (info.fogmap == nulltex ? info.detailtex->PanY : info.fogmap->PanY - 0.5f * info.fogmap->VScale);
+	float UDot = dot(mapping.XAxis, info.facet->MapCoords.Origin);
+	float VDot = dot(mapping.YAxis, info.facet->MapCoords.Origin);
 
-	float UMult = info.tex->UMult;
-	float VMult = info.tex->VMult;
-	float LMUMult = info.lightmap->UMult;
-	float LMVMult = info.lightmap->VMult;
-	float MacroUMult = info.macrotex->UMult;
-	float MacroVMult = info.macrotex->VMult;
-	float DetailUMult = info.fogmap == nulltex ? info.detailtex->UMult : info.fogmap->UMult;
-	float DetailVMult = info.fogmap == nulltex ? info.detailtex->VMult : info.fogmap->VMult;
+	mapping.UPan = UDot + info.tex->PanX;
+	mapping.VPan = VDot + info.tex->PanY;
+	mapping.LMUPan = UDot + info.lightmap->PanX - 0.5f * info.lightmap->UScale;
+	mapping.LMVPan = VDot + info.lightmap->PanY - 0.5f * info.lightmap->VScale;
+	mapping.MacroUPan = UDot + info.macrotex->PanX;
+	mapping.MacroVPan = VDot + info.macrotex->PanY;
+	mapping.DetailUPan = UDot + (info.fogmap == nulltex ? info.detailtex->PanX : info.fogmap->PanX - 0.5f * info.fogmap->UScale);
+	mapping.DetailVPan = VDot + (info.fogmap == nulltex ? info.detailtex->PanY : info.fogmap->PanY - 0.5f * info.fogmap->VScale);
+
+	mapping.UMult = info.tex->UMult;
+	mapping.VMult = info.tex->VMult;
+	mapping.LMUMult = info.lightmap->UMult;
+	mapping.LMVMult = info.lightmap->VMult;
+	mapping.MacroUMult = info.macrotex->UMult;
+	mapping.MacroVMult = info.macrotex->VMult;
+	mapping.DetailUMult = info.fogmap == nulltex ? info.detailtex->UMult : info.fogmap->UMult;
+	mapping.DetailVMult = info.fogmap == nulltex ? info.detailtex->VMult : info.fogmap->VMult;
 
 	vec4 color = info.editorcolor ? *info.editorcolor : vec4(1.0f);
+
+	// Geometry relief first: when it takes the surface it writes every vertex itself, the
+	// displaced ones included. A refusal - no usable height map, out of budget, too far away -
+	// falls through to the plain polygon below, so the worst case is flat geometry and never a
+	// missing surface.
+	if (PackSubdivision && DrawSubdividedSurfaceFaces(info, mapping, flags, color))
+		return;
 
 	auto pts = info.facet->Vertices;
 	uint32_t vcount = info.facet->VertexCount;
@@ -2186,26 +2346,7 @@ void D3D11RenderDevice::DrawComplexSurfaceFaces(const ComplexSurfaceInfo& info)
 		uint32_t vpos = alloc.vpos;
 
 		for (uint32_t i = 0; i < vcount; i++)
-		{
-			vec3 point = pts[i];
-			float u = dot(xaxis, point);
-			float v = dot(yaxis, point);
-
-			vptr->Flags = flags;
-			vptr->Position.x = point.x;
-			vptr->Position.y = point.y;
-			vptr->Position.z = point.z;
-			vptr->TexCoord.s = (u - UPan) * UMult;
-			vptr->TexCoord.t = (v - VPan) * VMult;
-			vptr->TexCoord2.s = (u - LMUPan) * LMUMult;
-			vptr->TexCoord2.t = (v - LMVPan) * LMVMult;
-			vptr->TexCoord3.s = (u - MacroUPan) * MacroUMult;
-			vptr->TexCoord3.t = (v - MacroVPan) * MacroVMult;
-			vptr->TexCoord4.s = (u - DetailUPan) * DetailUMult;
-			vptr->TexCoord4.t = (v - DetailVPan) * DetailVMult;
-			vptr->Color = color;
-			vptr++;
-		}
+			WriteSurfaceVertex(vptr + i, pts[i], mapping, flags, color);
 
 		for (uint32_t i = vpos + 2; i < vpos + vcount; i++)
 		{
@@ -2216,6 +2357,219 @@ void D3D11RenderDevice::DrawComplexSurfaceFaces(const ComplexSurfaceInfo& info)
 
 		UseVertices(vcount, icount);
 	}
+}
+
+bool D3D11RenderDevice::DrawSubdividedSurfaceFaces(const ComplexSurfaceInfo& info, const SurfaceVertexMapping& mapping, uint32_t flags, const vec4& color)
+{
+	if (!PackHeightMaps || PackRelief <= 0.001f || info.heightmap == nulltex)
+		return false;
+
+	const uint32_t vcount = info.facet->VertexCount;
+	if (vcount < 3)
+		return false;
+
+	// A surface that needs more vertices than one ring buffer holds would be dropped by
+	// ReserveVertices, and a dropped surface is a hole in the level. Cap it instead.
+	const int MaxSurfaceVertices = 2048;
+	const uint32_t MaxBorderEdges = 32;
+	if (vcount > MaxBorderEdges)
+		return false;
+
+	PackHeightSampler sampler;
+	if (!GetPackHeightSampler(info.heighttex, sampler))
+	{
+		if (!SubdivisionUnsupportedLogged && info.heighttex && !info.heighttex->HeightMipmaps.empty())
+		{
+			SubdivisionUnsupportedLogged = true;
+			LogMessage(std::string("D3D11Drv: geometry relief needs an 8-bit height map, this pack uses ") +
+				PackFormatName(info.heighttex->HeightFormat) + " - those surfaces stay flat");
+		}
+		SubdivisionSkipped++;
+		return false;
+	}
+
+	const vec3* pts = info.facet->Vertices;
+
+	// Distance gate. The relief is about a unit deep, so past a few hundred units it is below
+	// what a pixel can show and the surface keeps its plain polygon.
+	vec3 centroid(0.0f, 0.0f, 0.0f);
+	for (uint32_t i = 0; i < vcount; i++)
+	{
+		centroid.x += pts[i].x;
+		centroid.y += pts[i].y;
+		centroid.z += pts[i].z;
+	}
+	centroid = centroid * (1.0f / (float)vcount);
+
+	vec4 centroidView = SceneConstants.ObjectToView * vec4(centroid, 1.0f);
+	float centreDistance = length(vec3(centroidView.x, centroidView.y, centroidView.z));
+	if (centroidView.z <= 0.0f || centreDistance > PackSubdivisionDistance)
+		return false;
+
+	// The polygon's plane. The displacement follows its normal, oriented towards the camera so
+	// bricks stand out of a wall instead of sinking into it.
+	vec3 edge1 = pts[1] - pts[0];
+	vec3 edge2 = pts[2] - pts[0];
+	vec3 planeNormal = cross(edge1, edge2);
+	float planeLength = length(planeNormal);
+	if (planeLength < 1e-4f)
+		return false;
+	planeNormal = planeNormal * (1.0f / planeLength);
+
+	vec4 normalView = SceneConstants.ObjectToView * vec4(planeNormal, 0.0f);
+	if (normalView.x * centroidView.x + normalView.y * centroidView.y + normalView.z * centroidView.z > 0.0f)
+		planeNormal = planeNormal * -1.0f;
+
+	// A 2D frame in the polygon's plane, and the polygon's border as half planes. A displaced
+	// edge would tear away from the neighbouring surface, which only shares the corner
+	// vertices, so the displacement fades to zero over the last few units before the border.
+	vec3 axisU = normalize(edge1);
+	vec3 axisV = cross(planeNormal, axisU);
+
+	vec2 borderNormal[MaxBorderEdges];
+	float borderOffset[MaxBorderEdges];
+	vec2 centroid2(dot(centroid - pts[0], axisU), dot(centroid - pts[0], axisV));
+	for (uint32_t i = 0; i < vcount; i++)
+	{
+		vec2 a2(dot(pts[i] - pts[0], axisU), dot(pts[i] - pts[0], axisV));
+		vec2 b2(dot(pts[(i + 1) % vcount] - pts[0], axisU), dot(pts[(i + 1) % vcount] - pts[0], axisV));
+		vec2 dir = b2 - a2;
+		vec2 n = normalize(vec2(dir.y, -dir.x));
+		if (n.x * (centroid2.x - a2.x) + n.y * (centroid2.y - a2.y) < 0.0f)
+			n = n * -1.0f;
+		borderNormal[i] = n;
+		borderOffset[i] = n.x * a2.x + n.y * a2.y;
+	}
+
+	// One level for the whole surface: a level per triangle would put T-junctions along the
+	// fan's inner edges. Coarser on small panels and far away, finer on a big floor up close.
+	float longestEdge = 0.0f;
+	for (uint32_t i = 0; i < vcount; i++)
+	{
+		float edgeLength = length(pts[(i + 1) % vcount] - pts[i]);
+		if (edgeLength > longestEdge)
+			longestEdge = edgeLength;
+	}
+	float targetEdge = clamp(centreDistance * 0.06f, 48.0f, 128.0f);
+
+	int levels = (int)(longestEdge / targetEdge + 0.999f);
+	levels = clamp(levels, 1, 6);
+
+	int triangles = (int)vcount - 2;
+	while (levels > 1 && triangles * ((levels + 1) * (levels + 2) / 2) > MaxSurfaceVertices)
+		levels--;
+
+	int verticesPerTriangle = (levels + 1) * (levels + 2) / 2;
+	int vertexCount = triangles * verticesPerTriangle;
+	int indexCount = triangles * levels * levels * 3;
+
+	// Per-frame budget. When it runs out the rest of the level keeps its plain polygons for
+	// this frame, which costs some relief rather than a frame.
+	if (SubdivisionVertices + vertexCount > PackSubdivisionBudget)
+	{
+		SubdivisionSkipped++;
+		return false;
+	}
+
+	auto alloc = ReserveVertices((size_t)vertexCount, (size_t)indexCount);
+	if (!alloc.vptr)
+	{
+		SubdivisionSkipped++;
+		return false;
+	}
+
+	float depth = clamp(1.0f + 3.0f * PackRelief, 0.0f, 2.0f);
+	const float borderFade = 8.0f;
+
+	D3D11SceneVertex* vptr = alloc.vptr;
+	uint32_t* iptr = alloc.iptr;
+	uint32_t vpos = alloc.vpos;
+
+	for (int t = 0; t < triangles; t++)
+	{
+		const vec3& a = pts[0];
+		const vec3& b = pts[t + 1];
+		const vec3& c = pts[t + 2];
+		uint32_t base = vpos + (uint32_t)(t * verticesPerTriangle);
+
+		for (int j = 0; j <= levels; j++)
+		{
+			int rowStart = j * (levels + 1) - j * (j - 1) / 2;
+			for (int i = 0; i + j <= levels; i++)
+			{
+				float w1 = (float)i / (float)levels;
+				float w2 = (float)j / (float)levels;
+				float w0 = 1.0f - w1 - w2;
+				vec3 point(
+					a.x * w0 + b.x * w1 + c.x * w2,
+					a.y * w0 + b.y * w1 + c.y * w2,
+					a.z * w0 + b.z * w1 + c.z * w2);
+
+				// The same u,v the pixel shader samples the height map with, and the same
+				// curve: the pack's heights only cover about 0.2 to 0.75, and 0.52 is its mean.
+				float u = (dot(mapping.XAxis, point) - mapping.UPan) * mapping.UMult;
+				float v = (dot(mapping.YAxis, point) - mapping.VPan) * mapping.VMult;
+				float height = clamp((sampler.Sample(u, v) - 0.2f) * 1.7f, 0.0f, 1.0f) - 0.52f;
+
+				vec2 p2(dot(point - pts[0], axisU), dot(point - pts[0], axisV));
+				float border = 1e30f;
+				for (uint32_t e = 0; e < vcount; e++)
+				{
+					float d = borderNormal[e].x * p2.x + borderNormal[e].y * p2.y - borderOffset[e];
+					if (d < border)
+						border = d;
+				}
+				float fade = clamp(border / borderFade, 0.0f, 1.0f);
+				fade = fade * fade * (3.0f - 2.0f * fade);
+
+				float displacement = height * depth * fade;
+				point.x += planeNormal.x * displacement;
+				point.y += planeNormal.y * displacement;
+				point.z += planeNormal.z * displacement;
+
+				D3D11SceneVertex* vertex = vptr + base + (uint32_t)(rowStart + i);
+				WriteSurfaceVertex(vertex, point, mapping, flags, color);
+				vertex->Normal = planeNormal;
+			}
+		}
+
+		for (int j = 0; j < levels; j++)
+		{
+			int rowStart = j * (levels + 1) - j * (j - 1) / 2;
+			int nextRowStart = (j + 1) * (levels + 1) - (j + 1) * j / 2;
+			for (int i = 0; i + j < levels; i++)
+			{
+				uint32_t p00 = base + (uint32_t)(rowStart + i);
+				uint32_t p10 = p00 + 1;
+				uint32_t p01 = base + (uint32_t)(nextRowStart + i);
+
+				*(iptr++) = p00;
+				*(iptr++) = p10;
+				*(iptr++) = p01;
+
+				if (i + j + 2 < levels + 1)
+				{
+					uint32_t p11 = p01 + 1;
+					*(iptr++) = p10;
+					*(iptr++) = p11;
+					*(iptr++) = p01;
+				}
+			}
+		}
+	}
+
+	UseVertices((size_t)vertexCount, (size_t)indexCount);
+
+	SubdivisionVertices += vertexCount;
+	SubdivisionSurfaces++;
+	if (!SubdivisionLogged)
+	{
+		SubdivisionLogged = true;
+		LogMessage("D3D11Drv: geometry relief active, " + std::to_string(levels) + " levels, depth " +
+			std::to_string(depth) + ", budget " + std::to_string(PackSubdivisionBudget) + " vertices, gate " +
+			std::to_string(PackSubdivisionDistance) + " units");
+	}
+	return true;
 }
 
 void D3D11RenderDevice::DrawStencilPolygon(StencilPolygonType type, const vec3* Pts, int NumPts)
@@ -2927,7 +3281,9 @@ void D3D11RenderDevice::DrawBatches(bool nextBuffer)
 	{
 		LogMessage("D3D11Drv: draws " + std::to_string(Stats.ComplexSurfaces) + " surfaces, " +
 			std::to_string(Stats.GouraudPolygons) + " gouraud, " + std::to_string(Stats.StencilPolygons) + " stencil, " +
-			std::to_string(QueuedBatches.size()) + " queued batches");
+			std::to_string(QueuedBatches.size()) + " queued batches, relief " +
+			std::to_string(SubdivisionVertices) + " verts on " + std::to_string(SubdivisionSurfaces) + " surfaces, " +
+			std::to_string(SubdivisionSkipped) + " skipped");
 	}
 }
 

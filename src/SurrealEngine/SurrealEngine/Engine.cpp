@@ -206,6 +206,16 @@ void Engine::Run()
 	consoleRelief = atoi(packages->GetIniValue("user", "SurrealConsole", "ReliefIntensity", "50").c_str()) * 0.01f;
 	if (!(consoleRelief >= 0.0f && consoleRelief <= 1.0f))
 		consoleRelief = 0.5f;
+	// Geometry relief is off by default: it is the only renderer feature here with a per-surface
+	// CPU cost. The budget and the distance are not on the settings page, only in the ini, so
+	// they can be tuned on the console without a rebuild.
+	consoleGeometryRelief = IniBool("SurrealConsole", "GeometryRelief", false);
+	consoleGeometryBudget = atoi(packages->GetIniValue("user", "SurrealConsole", "GeometryReliefBudget", "32768").c_str());
+	if (consoleGeometryBudget < 2048 || consoleGeometryBudget > 131072)
+		consoleGeometryBudget = 32768;
+	consoleGeometryDistance = (float)atof(packages->GetIniValue("user", "SurrealConsole", "GeometryReliefDistance", "1500").c_str());
+	if (!(consoleGeometryDistance >= 256.0f && consoleGeometryDistance <= 4000.0f))
+		consoleGeometryDistance = 1500.0f;
 	consoleCrosshairStyle = atoi(packages->GetIniValue("user", "SurrealConsole", "CrosshairStyle", "0").c_str());
 	if (consoleCrosshairStyle < 0 || consoleCrosshairStyle > 5)
 		consoleCrosshairStyle = 0;
@@ -238,6 +248,9 @@ void Engine::Run()
 		device->PackHeightMaps = consoleSurfaceDetail;
 		device->PackPerPixel = consolePerPixel;
 		device->PackRelief = consoleRelief;
+		device->PackSubdivision = consoleGeometryRelief;
+		device->PackSubdivisionBudget = consoleGeometryBudget;
+		device->PackSubdivisionDistance = consoleGeometryDistance;
 	}
 
 	if (engine->LaunchInfo.ue1Version > 219 && !client->StartupFullscreen)
@@ -2576,9 +2589,10 @@ namespace
 			SurfaceDetail = 10,
 			PerPixelLighting = 11,
 			ReliefIntensity = 12,
-			MusicVolume = 13,
-			SoundVolume = 14,
-			Back = 15
+			GeometryRelief = 13,
+			MusicVolume = 14,
+			SoundVolume = 15,
+			Back = 16
 	};
 
 	// Fixed number of writable slots; the load page lists only the ones that exist.
@@ -2663,9 +2677,11 @@ void Engine::BuildConsoleOverlayPage()
 		addItem("Bump and height maps: " + OnOff(consoleSurfaceDetail), 10);
 		addItem("Per-pixel lighting: " + OnOff(consolePerPixel), 11);
 		addItem("Relief intensity: " + Percent(consoleRelief), 12);
-		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 13);
-		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 14);
-		addItem("Back", 15);
+		// Real geometry for the relief, not another shading trick. Off by default.
+		addItem("Geometry relief: " + OnOff(consoleGeometryRelief), 13);
+		addItem("Music volume: " + VolumeLabel(consoleMenuMusicVolume), 14);
+		addItem("Sound volume: " + VolumeLabel(consoleMenuSoundVolume), 15);
+		addItem("Back", 16);
 	}
 	else if (consoleOverlayPage == ConsoleOverlayPage::Save)
 	{
@@ -2817,6 +2833,10 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			ApplyReliefIntensity(consoleRelief + step * 0.05f);
 			BuildConsoleOverlayPage();
 			break;
+		case ConsoleOverlaySetting::GeometryRelief:
+			ApplyGeometryRelief(step > 0.0f);
+			BuildConsoleOverlayPage();
+			break;
 		case ConsoleOverlaySetting::MusicVolume:
 			ApplyMusicVolume(consoleMenuMusicVolume + (int)(step * 26.0f));
 			BuildConsoleOverlayPage();
@@ -2859,6 +2879,10 @@ void Engine::UpdateConsoleOverlay(const ConsoleGamepadState& pad)
 			break;
 		case ConsoleOverlaySetting::PerPixelLighting:
 			ApplyPerPixelLighting(!consolePerPixel);
+			BuildConsoleOverlayPage();
+			break;
+		case ConsoleOverlaySetting::GeometryRelief:
+			ApplyGeometryRelief(!consoleGeometryRelief);
 			BuildConsoleOverlayPage();
 			break;
 		case ConsoleOverlaySetting::Back:
@@ -3330,6 +3354,17 @@ void Engine::ApplyReliefIntensity(float value)
 	// Whole percent in the ini: std::to_string on a float follows the C locale.
 	packages->SetIniValue("user", "SurrealConsole", "ReliefIntensity", std::to_string((int)(value * 100.0f + 0.5f)));
 	LogMessage("Console menu: relief intensity " + std::to_string((int)(value * 100.0f + 0.5f)) + "%");
+}
+
+void Engine::ApplyGeometryRelief(bool enabled)
+{
+	// Subdividing every visible surface is the one renderer feature here that costs CPU time
+	// per surface, so it starts off and announces itself in the log when it is switched on.
+	consoleGeometryRelief = enabled;
+	if (window && window->GetRenderDevice())
+		window->GetRenderDevice()->PackSubdivision = enabled;
+	packages->SetIniValue("user", "SurrealConsole", "GeometryRelief", enabled ? "True" : "False");
+	LogMessage(std::string("Console menu: geometry relief ") + (enabled ? "on" : "off"));
 }
 
 void Engine::ApplySurfaceDetail(bool enabled)

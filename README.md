@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.1.13 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.1.14 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
@@ -35,7 +35,7 @@ of retail Store distribution — this is a Developer Mode homebrew package.
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.13.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.14.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -64,8 +64,8 @@ without touching the console.
 | Start | Console menu |
 
 Deadzone, look inversion, sensitivity, auto aim, crosshair, vibration, brightness, HUD scale,
-field of view, music and sound volume, the bump and height maps with their per-pixel lighting
-and relief intensity all live in the console menu under **Settings**.
+field of view, music and sound volume, the bump and height maps with their per-pixel lighting,
+relief intensity and geometry relief all live in the console menu under **Settings**.
 
 ## Console menu
 
@@ -105,11 +105,41 @@ ambient, scale glow and light list the vertex light used are evaluated per pixel
 and items shade smoothly as they move through a room. Geometry without the maps keeps its
 original shading.
 
-Three rows control this: `Bump and height maps` (the pack as a whole), `Per-pixel lighting` (the
+Four rows control this: `Bump and height maps` (the pack as a whole), `Per-pixel lighting` (the
 level's lights, for both geometry and actors; off leaves the relief unshaded and actors on their
-vertex lighting) and `Relief intensity` (0-100%). They are saved as `SurrealConsole/DetailMaps`,
-`SurrealConsole/PerPixelLighting` and `SurrealConsole/ReliefIntensity`, so a pack can also be
+vertex lighting), `Relief intensity` (0-100%) and `Geometry relief` (off by default). They are
+saved as `SurrealConsole/DetailMaps`, `SurrealConsole/PerPixelLighting`,
+`SurrealConsole/ReliefIntensity` and `SurrealConsole/GeometryRelief`, so a pack can also be
 compared against the original look by switching the first row off.
+
+### Geometry relief
+
+`Geometry relief` is the only row that changes the level's geometry rather than its shading. A BSP
+surface reaches the renderer as a convex polygon with a handful of vertices, far too coarse to show
+the map's shape, so with the row on each surface is subdivided while it is queued and every new
+vertex is pushed along the surface normal by the height sampled from the pack's own mip. The
+displacement uses the same curve and mean as the pixel shader's offset mapping, is centred on the
+pack's mean height, and fades to zero over the last 8 units before the polygon's border so
+neighbouring surfaces still meet exactly where they always did.
+
+It is bounded in three ways, because it is the only feature here that costs CPU time per surface:
+
+- a distance gate (surfaces further than 1500 units keep their plain polygon),
+- a per-frame vertex budget (32768 vertices; surfaces past it keep their plain polygon for that
+  frame, so the cost of the worst case is relief, never a missing wall or a stalled frame),
+- a per-surface cap of 2048 vertices, so no single floor can exhaust a ring buffer.
+
+The two limits are ini-only, `SurrealConsole/GeometryReliefBudget` (2048-131072) and
+`SurrealConsole/GeometryReliefDistance` (256-4000), so they can be tuned on the console without a
+rebuild. The first run of a session logs
+`D3D11Drv: geometry relief active, N levels, depth D, budget B vertices, gate G units`, and every
+240 frames the draw statistics line reports the vertices, surfaces and fallbacks for the last
+frame.
+
+Only height maps the CPU can read are used: BC4 (the usual case), BC5's first channel, BC3's alpha
+channel and uncompressed BGRA8. A pack that ships its heights in another format leaves the level
+flat and logs `geometry relief needs an 8-bit height map, this pack uses <format>` once. Note that
+this is deliberately not the hull/domain shader path of 1.1.7-1.1.12; see `docs/NOTES.md`.
 
 ## Building from source
 

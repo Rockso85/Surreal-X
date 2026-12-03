@@ -756,5 +756,51 @@ were worth.
 If it is picked up again, the safer shape is subdivision on the CPU while the surfaces are queued:
 no new pipeline stages, no state to leak between passes, and the height sample comes from the mip
 already loaded in memory. The cost is vertex count, so it needs a distance gate and a hard budget per
-frame.
+frame. That is what 1.1.14 does - see below.
+
+## Geometry relief (CPU subdivision, 1.1.14)
+
+`SurrealConsole/GeometryRelief`, off by default, one settings row. Implemented in
+`D3D11RenderDevice::DrawSubdividedSurfaceFaces`, called from `DrawComplexSurfaceFaces` before the
+plain polygon is written, with `WriteSurfaceVertex` shared by both paths so the subdivided vertices
+carry exactly the texture, lightmap, macro, detail and fog coordinates the old ones did.
+
+What it does, per surface, in the order the code does it:
+
+1. Refuses everything it cannot do safely: no pack height map, `Relief intensity` at zero,
+   the surface behind the camera or past the distance gate, more than 32 border edges, or not
+   enough of the frame's vertex budget left.
+2. Reads the decoded height mip (`UTexture::HeightMipmaps[0]`) through a small CPU sampler for
+   BC4, BC5 (first channel), BC3 (alpha) and BGRA8. Heights are sampled bilinearly at the same
+   u,v the pixel shader uses, wrapped so tiling textures tile their heights too, through the same
+   `saturate((h - 0.2) * 1.7)` curve and the same 0.52 mean.
+3. Takes the polygon's plane normal from its first three vertices and flips it towards the camera,
+   so the relief stands out of the wall.
+4. Builds the polygon's border as inner half planes in a 2D frame on that plane. For a convex
+   polygon the distance to the border is the smallest of those half-plane distances, so the fade
+   costs one dot product per edge per vertex, and a displaced edge cannot tear away from the
+   surface next to it.
+5. Subdivides each triangle of the fan into a triangular grid, one level for the whole surface
+   (a level per triangle would put T-junctions along the fan's inner edges). The level comes from
+   the surface's longest edge and the distance to it: `ceil(longest / clamp(distance * 0.06, 48,
+   128))`, clamped to 1-6 and then reduced until the surface fits 2048 vertices.
+6. Displaces each vertex by `height * depth * fade`, `depth = min(2, 1 + 3 * relief)`, and writes it
+   with the plane normal in `AttrNormal`.
+
+Accounting and limits:
+
+- `PackSubdivisionBudget` (32768 vertices per frame, ini `GeometryReliefBudget`) is checked before
+  anything is written; a surface over budget falls back to its plain polygon for that frame, so the
+  worst case is less relief, never a missing surface and never a stalled frame.
+- `PackSubdivisionDistance` (1500 units, ini `GeometryReliefDistance`) gates on the polygon's
+  centroid in view space.
+- Counters reset in `Lock()` each frame and are reported in the existing 240-frame statistics line
+  (`relief N verts on M surfaces, K skipped`), plus a one-time `geometry relief active` line with
+  the level count, depth, budget and gate. Those two lines are what to read after the first launch.
+
+Known limits of this version: the per-frame budget is spent in draw order, so with a very heavy
+frame the relief can differ between neighbouring surfaces (subtle at a one-unit depth, but real);
+subdivision happens every frame rather than being cached per surface, which is why the budget has
+to exist at all; and displacement is along the polygon normal, so a surface whose neighbours are
+trimmed from different planes can show a hairline at the border fade.
 
