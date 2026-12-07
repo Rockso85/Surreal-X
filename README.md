@@ -11,9 +11,8 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
-Not in this build: per-light shadow occlusion for the relief (the level's lights bend it, they
-do not shadow it), specular from the texture's specs, video playback, multiplayer, and any form
-of retail Store distribution — this is a Developer Mode homebrew package.
+Not in this build: specular from the texture's specs, video playback, multiplayer, custom map
+loading, and any form of retail Store distribution — this is a Developer Mode homebrew package.
 
 ## Requirements
 
@@ -35,7 +34,7 @@ of retail Store distribution — this is a Developer Mode homebrew package.
    `Sounds\`, `Music\` and the `.u` packages. Nothing from the PC path is hardcoded.
 4. **Deploy.**
 
-        WinAppDeployCmd.exe install -file dist\SurrealX-1.1.80.msix -ip <console-ip>
+        WinAppDeployCmd.exe install -file SurrealX-1.0.msix -ip <console-ip>
 
    The first pairing also needs `-pin <pin>` from Dev Home → *Show Visual Studio Pin*; later
    deploys only need the IP.
@@ -63,9 +62,9 @@ without touching the console.
 | View | Translator |
 | Start | Console menu |
 
-Deadzone, look inversion, sensitivity, auto aim, crosshair, vibration, brightness, HUD scale,
-field of view, shadows, music and sound volume, the bump and height maps with their per-pixel lighting,
-relief intensity and the level lighting mode all live in the console menu under **Settings**.
+Deadzone, look inversion, sensitivity, auto aim, auto weapon switch, crosshair, vibration,
+brightness, HUD scale, field of view, post processing, and music and sound volume all live in the
+console menu under **Settings**.
 
 ## Console menu
 
@@ -76,70 +75,25 @@ moment so the press that closed it does not fire in game.
 
 ## Texture packs
 
-External texture packs are read from the game folder on the USB drive, using the layout the
+External texture replacements are read from the game folder on the USB drive, using the layout the
 Unreal DirectX 11 renderer packs use:
 
     E:\Unreal\Textures\<Package>\<Group>\<Name>.dds          base texture
-    E:\Unreal\Textures\<Package>\<Group>\<Name>.bump.dds     normal map
-    E:\Unreal\Textures\<Package>\<Group>\<Name>.height.dds   height map
 
 `Wall.BRIXK3` from `Ancient.utx` is therefore `Textures\Ancient\Wall\BRIXK3.dds`, exactly as the
-mod page describes. Base textures support DXT1/DXT3/DXT5, BC5, BC7 and uncompressed 32-bit
-DDS, with their mip chains; the override is resolved once per texture and logged as
+mod page describes. Base textures support DXT1/DXT3/DXT5, BC5, BC7 and uncompressed 32-bit DDS,
+with their mip chains; the override is resolved once per texture and logged as
 `Texture pack: <Package>.<Group>.<Name> <- <format> <w>x<h>, N mip(s)`.
 
-Both maps are used on level geometry. The height map is traced as a short occlusion march
-(eight steps, refined between the last two) along the view ray, so recessed texels slip behind
-raised ones instead of the whole texture moving; the depth is a few percent of the texture and is
-scaled by the `Relief intensity` slider (0.4-3.6%). The normal map is shaded per pixel from the level's own
-lights: up to eight lights near each surface come from the engine's light tree, so a torch lights
-the side of a brick that faces it and the relief changes as lights move. Unreal's lightmap stays
-the diffuse term, so shadows and overall brightness are unchanged; only the direction the relief
-bends to comes from those lights. Most of Unreal's lighting is baked into the lightmap, so a
-surface with no light actor near it is left exactly as vanilla, with no invented light painted
-over it. The `Relief intensity` slider scales the whole effect - shading strength and parallax
-depth - so at 0% a wall is indistinguishable from the original game.
-
-Actor meshes get the same per-pixel lighting: the smooth normals are interpolated and the same
-ambient, scale glow and light list the vertex light used are evaluated per pixel, so characters
-and items shade smoothly as they move through a room. Geometry without the maps keeps its
-original shading.
-
-Three rows control this: `Bump and height maps` (the pack as a whole), `Per-pixel lighting` (the
-level's lights, for both geometry and actors; off leaves the relief unshaded and actors on their
-vertex lighting) and `Relief intensity` (0-100%). They are saved as `SurrealConsole/DetailMaps`,
-`SurrealConsole/PerPixelLighting` and `SurrealConsole/ReliefIntensity`, so a pack can also be
-compared against the original look by switching the first row off.
+Only the colour texture is replaced. The pack's `.bump.dds` and `.height.dds` maps are not read:
+the normal and height map paths were removed, so a pack cannot change the level's lighting or its
+geometry.
 
 ## Lighting
 
-`Settings > Lighting` picks how level geometry is lit: `Baked` (default) or `Dynamic`. It is saved as
-`SurrealConsole/DynamicLighting`.
-
-Baked is Unreal's own model, computed by this port at load: the zone's ambient plus every light that
-touches a surface, each with attenuation and n.l, shadow-tested against the level and written into
-that surface's lightmap. The pixel shader multiplies the texture by that lightmap.
-
-Dynamic skips the lightmap entirely and evaluates the same formula per pixel every frame, from the
-zone's ambient and up to eight lights gathered per surface from the engine's light tree - the same
-lights and the same falloff the bake uses, so the brightness matches. The point is that the lighting
-is live: a light that changes during play changes the walls with it.
-
-Dynamic also gives every light a shadow. When the mode is first used on a level, the strongest 32
-lights each get a depth cube, rendered once: six 128x128 faces per light in one texture array, drawn
-from the level's BSP polygons that fall within that light's radius. The light loop samples it with a
-four-tap PCF comparison, so light no longer passes through walls and corners go dark. A light that
-moves has its cube re-rendered from its new position, one light per frame at most.
-
-The bake is a load-time hitch of a moment on the first frame of a level, and it costs about 12 MB of
-texture memory. Only static geometry casts: things that move do not, so their shadows stay where the
-bake left them. Lights beyond the first 32 (by brightness times radius squared) keep their light but
-cast no shadow, and directional sky lighting is not involved at all - Unreal Gold's lights are point
-lights.
-
-Cost of Dynamic: the light query runs for every visible level surface instead of only pack surfaces,
-the fragment shader runs up to eight lights per pixel with a shadow lookup each, where the baked path
-used one lightmap sample. Expect a measurable frame-rate cost; Baked remains the default.
+Level geometry is lit the way the original engine lights it. At load, the zone's ambient plus every
+light that touches a surface, each with its attenuation and n.l, is shadow-tested against the level
+and written into that surface's lightmap; the pixel shader multiplies the texture by that lightmap.
 
 ## Building from source
 
@@ -162,7 +116,7 @@ CRT, the mandatory activation factory — so they do not have to be rediscovered
 
 - `src/SurrealEngine/` — upstream Surreal Engine at `4e693679`, plus the Surreal X changes
 - `uwp/` — UWP host, package definition, build and packaging scripts, Device Portal client
-- `dist/` — the signed package and certificate published with each release
+- `dist/` — the signing certificate; release packages are attached to GitHub releases
 - `docs/` — engineering notes (`docs/NOTES.md`) and development screenshots
 
 ## Licence
@@ -177,10 +131,9 @@ requests, so the fork is distributed here instead.
 
 ## Roadmap
 
-**Next: specular from the texture's specs.** The pack has no specular map, but with the light
-data already on the GPU a specular term from `Texture.Specular` is a small addition. After that,
-per-light occlusion traces for the relief, and a quality setting for the actor light loop if
-the Series S notices the cost.
+**Next: specular from the texture's specs.** With the light data already on the GPU, a specular
+term from `Texture.Specular` is a small addition. After that, a quality setting for the actor
+light loop if the Series S notices the cost.
 
 After that, roughly in order: asynchronous map loading to cut the load screen short, autosave and
 suspend/resume handling, controller remapping and per-axis aim tuning, and loading custom maps

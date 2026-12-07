@@ -25,9 +25,11 @@
 *.cer
 *.pfx
 
-# The one binary we do publish, plus the public half of the certificate that signed it
-!dist/*.msix
+# The public half of the certificate that signs the packages, and nothing else: released
+# packages are attached to GitHub releases, not committed
 !dist/*.cer
+/dist/*.msix
+/dist/*.sha256
 
 # Local Python state
 __pycache__/
