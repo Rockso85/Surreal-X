@@ -1854,3 +1854,14 @@ The three pack settings rows ("Bump and height maps", "Per-pixel lighting", "Rel
 with it, so the settings page now lists only things that still do something. The pack's colour
 `.dds` overrides are untouched, and so are the live level lights, per-pixel lighting for actors and
 the shadow maps: those were always separate from the maps.
+
+## Relabelling 1.0 (December 7)
+
+The 1.0 release shipped the December 2 package from tag `v1.0.0`, which predated the loading screen
+(`453370e`) and the FutureSpace menu face (1.1.78), and still used the `SurrealUWP.Spike` package
+identity. The 1.0 download is now built from this tree: identity `Rockso85.SurrealX`, version
+1.0.0.0, with the loading screen, the FutureSpace menu, the dim behind it, the confirm pages, the
+placeholder-surface fix and the pack's normal and height maps removed rather than switched off.
+
+Because it is 1.0.0.0, a console that still has a 1.1.x build installed refuses it until Surreal X
+is removed; local development continues from 1.1.81.

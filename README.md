@@ -7,7 +7,7 @@ maps, textures, sounds and music are read from your own Unreal Gold install on a
 
 ## Status
 
-1.1.80 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
+1.0.0 is a playable single-player build. Working on hardware: boot to the campaign, level travel,
 save and load, XAudio2 music and sound, gamepad movement and combat, rumble, and the console menu
 (new game, save, load, settings, quit).
 
